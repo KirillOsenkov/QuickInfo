@@ -28,6 +28,47 @@ namespace QuickInfo.Tests
             Assert.True(Array.IndexOf(processors, "Roman") < Array.IndexOf(processors, "Win32Error"));
         }
 
+        [Theory]
+        [InlineData("SZX", "Shenzhen Bao'an International Airport")]
+        [InlineData("IST", "Istanbul Airport")]
+        [InlineData("isl", "Istanbul Atatürk Airport")]
+        [InlineData("BSZ", "Manas International Airport")]
+        [InlineData("JRO", "Kilimanjaro International Airport")]
+        [InlineData("LAS", "Harry Reid International Airport")]
+        [InlineData("PUJ", "Punta Cana International Airport")]
+        [InlineData("TFU", "Chengdu Tianfu International Airport")]
+        [InlineData("punta cana", "Punta Cana International Airport")]
+        [InlineData("izmir", "Adnan Menderes International Airport")]
+        [InlineData("santorini", "Santorini International Airport")]
+        [InlineData("juneau", "Juneau International Airport")]
+        public void AirportsAddedLater(string query, string expected)
+        {
+            Assert.StartsWith(expected, Get<AirportCodes>(query));
+        }
+
+        [Theory]
+        [InlineData("SEA", true)]
+        [InlineData("SZX", true)]
+        // airportcod.es has no page for these airports
+        [InlineData("PUJ", false)]
+        [InlineData("GCN", false)]
+        [InlineData("PBI", false)]
+        public void AirportPageIsLinkedIfSiteHasIt(string query, bool expected)
+        {
+            Assert.Equal(expected, Get<AirportCodes>(query).Contains("https://airportcod.es/#airport/" + query.ToLowerInvariant()));
+        }
+
+        [Theory]
+        // Bishkek and Astana have new codes, and KIA was never the code of Kilimanjaro
+        [InlineData("FRU", "Manas")]
+        [InlineData("TSE", "Astana")]
+        [InlineData("KIA", "Kilimanjaro")]
+        public void ReplacedAirportCodes(string query, string airport)
+        {
+            // "TSE" is still the start of a word in the name of another airport
+            Assert.DoesNotContain(airport, Get<AirportCodes>(query) ?? "");
+        }
+
         [Fact]
         public void EveryProcessorHasNameToDisplay()
         {
