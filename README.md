@@ -52,7 +52,7 @@ All the answers on http://quickinfo.io are instant as-you-type results, no need 
 1. Text in Unicode styles: `fancy Quick Info`, `zalgo Quick Info`
 1. Text faces: `shrug`, `disapproval`, `table flip`; all of them: `smile`
 1. Url decode: `2%20%2B%203` shows the original string (fun exercise: `2%2525252520%252525252B%25252525205`)
-1. Base64: `base64 Hello`, `SGVsbG8=`; a JSON Web Token is decoded when it is pasted
+1. Base64: `base64 Hello`, `SGVsbG8=`; a JSON Web Token is decoded when it is pasted (the web page decodes it in the browser and does not send it)
 1. HTML entities: `&quot;`, `html entities`
 1. Hashes of a text: `md5 hello`, `sha256 hello`, `crc32 hello`, `hash hello`
 1. Networks in CIDR notation: `192.168.1.0/24`, `2001:db8::/32`
@@ -62,6 +62,8 @@ All the answers on http://quickinfo.io are instant as-you-type results, no need 
 Type `?` for help, or `? color` for the help entries with a text.
 
 Press Enter or click in the empty box for the list of your last 100 queries; the Up and Down arrow keys display them one by one. The list is stored in the browser and is not sent to the server.
+
+A query that looks like a secret is not sent to the server, not stored in the list and not written into the address of the page: a JSON Web Token, a private key, a token of GitHub, GitLab, Slack or npm, an API key, a connection string or an address with a password. This is a simple check of the usual forms of these texts, and it does not recognize every secret.
 
 The demo ([http://quickinfo.io/?demo](http://quickinfo.io/?demo), or type `demo`) has buttons for Previous, Pause/Play, Next and Stop, and a counter of its queries.
 

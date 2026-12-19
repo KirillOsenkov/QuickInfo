@@ -218,20 +218,109 @@ namespace QuickInfo.Tests
             await WaitForHistory(page);
         }
 
-        [Fact]
-        public async Task TokenIsNotStored()
+        private const string Token = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMiLCJleHAiOjE3MDAwMDAwMDB9.c2ln";
+
+        [Theory]
+        [InlineData(Token)]
+        [InlineData("Bearer " + Token)]
+        public async Task TokenIsDecodedInPage(string query)
         {
-            var page = await Open();
+            var requests = new List<string>();
+            var page = await Open(requests: requests);
             if (page == null)
             {
                 return;
             }
 
-            await Box(page).FillAsync("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMiLCJleHAiOjE3MDAwMDAwMDB9.c2ln");
+            await Box(page).FillAsync(query);
             await Box(page).PressAsync("Enter");
-            await Assertions.Expect(Output(page)).ToContainTextAsync("The signature is not verified.");
+            await Assertions.Expect(Output(page)).ToContainTextAsync("The token is not sent to the server.");
+
+            // the same text as the answer of the server (see Jwt.cs), and a note below it
+            var text = System.Text.RegularExpressions.Regex.Replace(await Output(page).InnerTextAsync(), @"\s+", " ");
+            Assert.Equal(
+                "Header { \"alg\": \"HS256\" } Payload { \"sub\": \"123\", \"exp\": 1700000000 } " +
+                "Expires: 2023-11-14T22:13:20Z (expired) The signature is not verified. " +
+                "Decoded in this browser. The token is not sent to the server.",
+                text.Trim());
+
+            // not sent, not stored, and not written into the address
             await Task.Delay(500);
+            Assert.Empty(requests);
             Assert.Empty(await GetHistory(page));
+            Assert.Equal("/", new Uri(page.Url).PathAndQuery);
+        }
+
+        [Fact]
+        public async Task TokenOfAddressIsRemovedFromAddress()
+        {
+            var requests = new List<string>();
+            var page = await Open("?" + Token, requests);
+            if (page == null)
+            {
+                return;
+            }
+
+            await Assertions.Expect(Box(page)).ToHaveValueAsync(Token);
+            await Assertions.Expect(Output(page)).ToContainTextAsync("The signature is not verified.");
+            Assert.Equal("/", new Uri(page.Url).PathAndQuery);
+            Assert.Empty(requests);
+        }
+
+        [Theory]
+        // made-up texts in the usual forms of secrets
+        [InlineData("ghp_a1B2a1B2a1B2a1B2a1B2a1B2a1B2a1B2a1B2", "GitHub token")]
+        [InlineData("AKIAABCD1234ABCD1234", "AWS access key")]
+        [InlineData("Server=db;User Id=sa;Password=hunter2;", "connection string with a password")]
+        [InlineData("https://user:hunter2@example.com/path", "address with a password")]
+        [InlineData("-----BEGIN RSA PRIVATE KEY----- MIIB", "private key")]
+        [InlineData("Bearer abcdefghijklmnopqrstuvwxyz012345", "bearer token")]
+        // the form of a token whose payload is not a JSON object, and a token beside another query
+        [InlineData("eyJhbGciOiJIUzI1NiJ9.aGVsbG8.c2ln", "JSON Web Token")]
+        [InlineData("255|" + Token, "JSON Web Token")]
+        public async Task SecretIsNotSent(string query, string kind)
+        {
+            var requests = new List<string>();
+            var page = await Open(requests: requests);
+            if (page == null)
+            {
+                return;
+            }
+
+            await Box(page).FillAsync(query);
+            await Box(page).PressAsync("Enter");
+            await Assertions.Expect(Output(page)).ToHaveTextAsync("This text looks like a secret (" + kind + "). It was not sent to the server.");
+
+            await Task.Delay(500);
+            Assert.Empty(requests);
+            Assert.Empty(await GetHistory(page));
+            Assert.Equal("/", new Uri(page.Url).PathAndQuery);
+        }
+
+        [Theory]
+        // texts that are near the forms of secrets
+        [InlineData("SGVsbG8=")]
+        [InlineData("https://example.com/a?x=1&y=2")]
+        [InlineData("md5 hello")]
+        [InlineData("Server=db")]
+        [InlineData("sk-8")]
+        public async Task QueryThatIsNotSecretIsSent(string query)
+        {
+            var requests = new List<string>();
+            var page = await Open(requests: requests);
+            if (page == null)
+            {
+                return;
+            }
+
+            await Box(page).FillAsync(query);
+            await Box(page).PressAsync("Enter");
+            for (int i = 0; i < 50 && !requests.Contains(query); i++)
+            {
+                await Task.Delay(100);
+            }
+
+            Assert.Contains(query, requests);
         }
 
         [Fact]

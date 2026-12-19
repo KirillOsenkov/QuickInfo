@@ -9,6 +9,9 @@ namespace QuickInfo
 {
     /// <summary>
     /// Displays the header and the payload of a JSON Web Token. The signature is not verified.
+    /// The web page decodes a token itself (see getTokenHtml in scripts.js) and does not send
+    /// the query, so that a token is not sent over the network. This class answers the query
+    /// for the API and the console.
     /// </summary>
     [Processor("JSON Web Token", Order = 10)]
     public class Jwt : IProcessor
@@ -26,7 +29,7 @@ namespace QuickInfo
             if (query.IsHelp)
             {
                 return HelpTable(
-                    ("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMiLCJleHAiOjE3MDAwMDAwMDB9.c2ln", "Decode a JSON Web Token"));
+                    ("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMiLCJleHAiOjE3MDAwMDAwMDB9.c2ln", "Decode a JSON Web Token (the web page decodes it in the browser)"));
             }
 
             return GetResult(query.OriginalInputTrim, DateTimeOffset.UtcNow);

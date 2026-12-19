@@ -559,8 +559,8 @@ function writeHistory(list) {
 function addToHistory(query, isEntered) {
     query = query.trim();
 
-    // A JSON Web Token gives access to an account, and it is not stored.
-    if (!query || /^eyJ[\w-]+\.[\w-]+\.[\w-]*$/.test(query)) {
+    // A JSON Web Token gives access to an account, as other secrets do, and it is not stored.
+    if (!query || getSecretKind(query)) {
         return;
     }
 
@@ -726,9 +726,155 @@ function onRequestFailed(id, query, error) {
 }
 
 // Returns the HTML of the result of a query that the page answers itself, or null for a
-// query that is sent to the server. Passwords are generated here, so that a password is
-// not sent over the network. Password.cs answers the same queries for the API.
+// query that is sent to the server. Passwords are generated here and JSON Web Tokens are
+// decoded here, so that they are not sent over the network; Password.cs and Jwt.cs answer
+// the same queries for the API. A query that looks like another secret is not sent either.
 function getLocalResult(query) {
+    return getPasswordsHtml(query) || getSecretHtml(query);
+}
+
+// a query that is a JSON Web Token and nothing else: header.payload.signature
+var tokenPattern = /^\s*(?:Bearer\s+)?(eyJ[\w-]+)\.([\w-]+)\.[\w-]*\s*$/i;
+
+// A simple check for a secret that was pasted into the box by mistake: the name of the
+// kind of secret, and the usual form of its text. The list is short and not complete.
+var secretPatterns = [
+    // the header and the payload are JSON objects, and the Base64 text of {" is eyJ
+    ["JSON Web Token", /(?:^|[^\w-])eyJ[\w-]{8,}\.eyJ[\w-]{8,}\./],
+    ["private key", /-----BEGIN [A-Z ]*PRIVATE KEY/],
+    ["GitHub token", /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,})/],
+    ["GitLab token", /\bglpat-[\w-]{16,}/],
+    ["Slack token", /\bxox[abeprs]-[\w-]{10,}/],
+    ["AWS access key", /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/],
+    ["Google API key", /\bAIza[\w-]{35}/],
+    ["API key", /\b(?:sk|rk)_(?:live|test)_\w{16,}|\bsk-[\w-]{20,}/],
+    ["npm token", /\bnpm_[A-Za-z0-9]{30,}/],
+    ["bearer token", /^\s*(?:Authorization:\s*)?Bearer\s+\S{16,}\s*$/i],
+    // "Server=db;User Id=sa;Password=..." and "AccountName=...;AccountKey=..."
+    ["connection string with a password", /(?:^|;)\s*(?:password|pwd|accountkey|sharedaccesskey)\s*=\s*[^;\s]/i],
+    // "https://user:password@host"
+    ["address with a password", /\b[a-z][a-z0-9+.-]*:\/\/[^\/\s:@]+:[^\/\s:@]+@\S/i]
+];
+
+// Returns the name of the kind of secret that the query looks like, or null. Such a query
+// is not sent to the server, not stored in the list of queries and not written into the address.
+function getSecretKind(query) {
+    if (tokenPattern.test(query)) {
+        return "JSON Web Token";
+    }
+
+    for (var i = 0; i < secretPatterns.length; i++) {
+        if (secretPatterns[i][1].test(query)) {
+            return secretPatterns[i][0];
+        }
+    }
+
+    return null;
+}
+
+function getSecretHtml(query) {
+    var kind = getSecretKind(query);
+    if (!kind) {
+        return null;
+    }
+
+    var token = tokenPattern.exec(query);
+    var html = token ? getTokenHtml(token[1], token[2]) : null;
+    return html || getNoteHtml("This text looks like a secret (" + kind + "). It was not sent to the server.");
+}
+
+// Returns the JSON object of the header or of the payload of a JSON Web Token,
+// or null if the text is not the Base64 form of a JSON object.
+function decodeTokenPart(part) {
+    try {
+        // the letters - and _ of the Base64 form for addresses are + and / for atob
+        var base64 = part.replace(/-/g, "+").replace(/_/g, "/");
+        while (base64.length % 4 !== 0) {
+            base64 += "=";
+        }
+
+        var binary = atob(base64);
+        var bytes = new Uint8Array(binary.length);
+        for (var i = 0; i < binary.length; i++) {
+            bytes[i] = binary.charCodeAt(i);
+        }
+
+        var value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+        return value !== null && typeof value === "object" && !Array.isArray(value) ? value : null;
+    } catch (err) {
+        return null;
+    }
+}
+
+// The header and the payload of a JSON Web Token, as Jwt.cs displays them.
+// Returns null if one of the two cannot be read.
+function getTokenHtml(headerPart, payloadPart) {
+    var header = decodeTokenPart(headerPart);
+    var payload = decodeTokenPart(payloadPart);
+    if (!header || !payload) {
+        return null;
+    }
+
+    var list = document.createElement("div");
+    list.className = "answersList";
+    var answer = document.createElement("div");
+    list.appendChild(answer);
+
+    [["Header", header], ["Payload", payload]].forEach(function (section) {
+        var title = document.createElement("div");
+        title.className = "sectionHeader";
+        title.textContent = section[0];
+        answer.appendChild(title);
+
+        var json = document.createElement("div");
+        json.className = "fixed preformatted";
+        json.textContent = JSON.stringify(section[1], null, 2);
+        answer.appendChild(json);
+    });
+
+    // the claims whose value is a time in seconds since 1970
+    var table = document.createElement("table");
+    [["iat", "Issued at:"], ["nbf", "Not valid before:"], ["exp", "Expires:"]].forEach(function (claim) {
+        var seconds = payload[claim[0]];
+        if (typeof seconds !== "number" || !(seconds >= -62135596800 && seconds <= 253402300799)) {
+            return;
+        }
+
+        var milliseconds = Math.round(seconds * 1000);
+        var text = new Date(milliseconds).toISOString().slice(0, 19) + "Z";
+        if (claim[0] === "exp") {
+            text += milliseconds <= Date.now() ? " (expired)" : " (not expired)";
+        }
+
+        var tr = table.insertRow();
+        var label = tr.insertCell();
+        label.className = "gray";
+        label.textContent = claim[1];
+        var value = tr.insertCell();
+        value.className = "fixed";
+        value.style.fontSize = "larger";
+        value.textContent = text;
+    });
+
+    if (table.rows.length > 0) {
+        answer.appendChild(table);
+    }
+
+    var signature = document.createElement("span");
+    signature.className = "gray";
+    signature.textContent = "The signature is not verified.";
+    answer.appendChild(signature);
+
+    var note = document.createElement("div");
+    note.className = "gray";
+    note.style.marginTop = "10px";
+    note.textContent = "Decoded in this browser. The token is not sent to the server.";
+    list.appendChild(note);
+
+    return list.outerHTML;
+}
+
+function getPasswordsHtml(query) {
     var match = /^(?:password|passwd|pwd|random password)(?:\s+(\d{1,3}))?$/i.exec(query.trim());
     if (!match || !window.crypto || !crypto.getRandomValues) {
         return null;
@@ -840,12 +986,16 @@ function onPopState() {
 
 // query is the query whose result is displayed; the text in the input box can be newer
 function updateUrl(query) {
-    if (query) {
+    if (query && !getSecretKind(query)) {
         // The decoded texts are compared: the browser encodes an apostrophe
         // in the address and encodeURIComponent does not.
         if (getQueryFromUrl() !== query) {
             top.history.pushState(null, top.document.title, "?" + encodeQuery(query));
         }
+    } else if (getSecretKind(getQueryFromUrl())) {
+        // A secret is not written into the address. If the page was opened
+        // with a secret in its address, the secret is removed from the address.
+        top.history.replaceState(null, top.document.title, "/");
     } else {
         if (top.location.pathname !== "/" || top.location.search) {
             top.history.pushState(null, top.document.title, "/");
