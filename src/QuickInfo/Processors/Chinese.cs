@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using CedictParserLib;
 using JiebaNet.Segmenter;
 using static QuickInfo.NodeFactory;
 
@@ -14,8 +13,12 @@ public class Chinese : IProcessor
     private JiebaSegmenter segmenter;
     private JiebaSegmenter Segmenter => segmenter ??= new JiebaSegmenter();
 
-    private Dictionary<string, CedictEntry> dictionary;
-    private Dictionary<string, CedictEntry> Dictionary
+    // Resources\cedict_ts.u8 is a modified copy of CC-CEDICT. Only the simplified forms are used.
+    // The entries of a word are displayed in the order of ChineseEntryKind, and entries of the
+    // same kind in the order of the file: to change which meaning of a word is displayed first,
+    // move its line in the file above the other lines of the word.
+    private ChineseDictionary dictionary;
+    private ChineseDictionary Dictionary
     {
         get
         {
@@ -30,34 +33,20 @@ public class Chinese : IProcessor
 
                     // The field is assigned after the dictionary is filled: another thread
                     // reads the field without the lock and must not get a dictionary that is being written.
-                    var entries = new Dictionary<string, CedictEntry>();
-
-                    using var parser = new CedictParser(
+                    dictionary = ChineseDictionary.Load(
                         Path.Combine(
                             Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location),
                             "Resources",
                             "cedict_ts.u8"));
-
-                    foreach (var entry in parser.ReadToEnd())
-                    {
-                        if (entry.Simplified != null)
-                        {
-                            entries[entry.Simplified] = entry;
-                        }
-
-                        if (entry.Traditional != null && entry.Traditional != entry.Simplified)
-                        {
-                            entries[entry.Traditional] = entry;
-                        }
-                    }
-
-                    dictionary = entries;
                 }
             }
 
             return dictionary;
         }
     }
+
+    // In a text of several words, this many definitions are displayed for the other meanings of a word.
+    private const int DefinitionsOfOtherMeaning = 3;
 
     public object GetResult(Query query)
     {
@@ -74,60 +63,36 @@ public class Chinese : IProcessor
             return null;
         }
 
-        // ignore commas
-        text = text.Replace("，", "");
-        text = text.Replace("。", "");
-
-        if (text.Length == 0)
+        var runs = GetChineseRuns(text);
+        if (runs == null || runs.Count == 0)
         {
             return null;
         }
 
-        for (int i = 0; i < text.Length; i++)
-        {
-            // An ideograph outside the Basic Multilingual Plane is two chars, a surrogate pair.
-            int codePoint = text[i];
-            if (char.IsSurrogatePair(text, i))
-            {
-                codePoint = char.ConvertToUtf32(text, i);
-                i++;
-            }
-
-            if (!IsChinese(codePoint))
-            {
-                return null;
-            }
-        }
-
-        var words = SplitIntoWords(text);
+        var words = runs.SelectMany(SplitIntoWords).ToArray();
 
         var list = new List<object>();
 
         foreach (var word in words)
         {
+            var entries = Dictionary.Lookup(word);
             var details = new List<object>();
-            if (Dictionary.TryGetValue(word, out var entry))
-            {
-                if (entry.Pinyin != null)
-                {
-                    details.Add(Accent(entry.Pinyin));
-                }
 
-                if (entry.Definitions != null && entry.Definitions.Length > 0)
+            for (int i = 0; i < entries.Count; i++)
+            {
+                var entry = entries[i];
+
+                // A single word is displayed with all its entries, the most useful one first.
+                // In a text, the first entry of each word is displayed in full and its other
+                // meanings in current use in one line each. Obsolete meanings, names and
+                // references to other words are left out.
+                if (i == 0 || words.Length == 1)
                 {
-                    if (entry.Definitions.Length == 1)
-                    {
-                        details.Add(Answer(entry.Definitions[0]));
-                    }
-                    else
-                    {
-                        var bullets = new Node
-                        {
-                            List = entry.Definitions,
-                            Style = NodeStyles.BulletList
-                        };
-                        details.Add(bullets);
-                    }
+                    AddEntry(details, entry);
+                }
+                else if (entry.Kind == ChineseEntryKind.Main)
+                {
+                    AddShortEntry(details, entry);
                 }
             }
 
@@ -149,9 +114,115 @@ public class Chinese : IProcessor
         return list;
     }
 
+    private static void AddEntry(List<object> details, ChineseEntry entry)
+    {
+        if (!string.IsNullOrEmpty(entry.Pinyin))
+        {
+            details.Add(Accent(entry.Pinyin));
+        }
+
+        if (entry.Definitions.Count == 1)
+        {
+            details.Add(Answer(entry.Definitions[0]));
+        }
+        else
+        {
+            var bullets = new Node
+            {
+                List = entry.Definitions,
+                Style = NodeStyles.BulletList
+            };
+            details.Add(bullets);
+        }
+    }
+
+    private static void AddShortEntry(List<object> details, ChineseEntry entry)
+    {
+        var definitions = string.Join("; ", entry.Definitions.Take(DefinitionsOfOtherMeaning));
+        if (entry.Definitions.Count > DefinitionsOfOtherMeaning)
+        {
+            definitions += "; …";
+        }
+
+        var line = new Node
+        {
+            Kind = NodeKinds.Paragraph,
+            List = new object[]
+            {
+                Accent(entry.Pinyin),
+                Label(" " + definitions)
+            }
+        };
+        details.Add(line);
+    }
+
+    /// <summary>
+    /// Returns the runs of Chinese characters in the text. Punctuation, spaces, digits and
+    /// Latin letters end a run and are left out. Returns null if the text has a letter
+    /// of another script, such as Japanese kana.
+    /// </summary>
+    private static List<string> GetChineseRuns(string text)
+    {
+        var runs = new List<string>();
+        int runStart = -1;
+
+        for (int i = 0; i < text.Length; i++)
+        {
+            // An ideograph outside the Basic Multilingual Plane is two chars, a surrogate pair.
+            int codePoint = text[i];
+            int length = 1;
+            if (char.IsSurrogatePair(text, i))
+            {
+                codePoint = char.ConvertToUtf32(text, i);
+                length = 2;
+            }
+
+            if (IsChinese(codePoint))
+            {
+                if (runStart == -1)
+                {
+                    runStart = i;
+                }
+            }
+            else
+            {
+                if (length == 2 || !IsSeparator(text[i]))
+                {
+                    return null;
+                }
+
+                if (runStart != -1)
+                {
+                    runs.Add(text.Substring(runStart, i - runStart));
+                    runStart = -1;
+                }
+            }
+
+            i += length - 1;
+        }
+
+        if (runStart != -1)
+        {
+            runs.Add(text.Substring(runStart));
+        }
+
+        return runs;
+    }
+
+    private static bool IsSeparator(char c)
+    {
+        if (c < 0x80)
+        {
+            // ASCII: spaces, punctuation, digits and Latin letters, as in 我用iPhone
+            return true;
+        }
+
+        return char.IsPunctuation(c) || char.IsWhiteSpace(c) || char.IsSymbol(c) || char.IsDigit(c);
+    }
+
     private IEnumerable<string> SplitIntoWords(string text)
     {
-        if (Dictionary.ContainsKey(text))
+        if (Dictionary.Contains(text))
         {
             return [text];
         }
@@ -193,8 +264,8 @@ public class Chinese : IProcessor
             var word = words[i];
 
             if (word.Length > 1 &&
-                !Dictionary.ContainsKey(word) &&
-                word.All(ch => Dictionary.ContainsKey(ch.ToString())))
+                !Dictionary.Contains(word) &&
+                word.All(ch => Dictionary.Contains(ch.ToString())))
             {
                 foreach (var ch in word)
                 {
@@ -216,7 +287,7 @@ public class Chinese : IProcessor
             for (int j = i + 1; j < words.Count; j++)
             {
                 var candidate = word + words[j];
-                if (Dictionary.ContainsKey(candidate))
+                if (Dictionary.Contains(candidate))
                 {
                     word = candidate;
                     i++;
