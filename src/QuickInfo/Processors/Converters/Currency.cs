@@ -187,6 +187,8 @@ namespace QuickInfo
             ["yen"] = "JPY",
             ["yuan"] = "CNY",
             ["renminbi"] = "CNY",
+            // the usual abbreviation of renminbi; the code of the currency is CNY
+            ["rmb"] = "CNY",
             ["rupee"] = "INR",
             ["rupees"] = "INR",
             ["ruble"] = "RUB",

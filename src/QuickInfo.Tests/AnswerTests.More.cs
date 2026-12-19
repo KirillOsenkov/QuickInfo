@@ -139,6 +139,24 @@ namespace QuickInfo.Tests
             Assert.Equal("NoSuchProcessor", Engine.GetDisplayName("NoSuchProcessor"));
         }
 
+        [Theory]
+        [InlineData("CNY")]
+        [InlineData("yuan")]
+        [InlineData("renminbi")]
+        [InlineData("RMB")]
+        [InlineData("rmb")]
+        public void YuanIsFoundByItsNames(string name)
+        {
+            var rates = new ExchangeRates(new Dictionary<string, ExchangeRate>
+            {
+                ["cny"] = new ExchangeRate { code = "CNY", name = "Chinese Yuan", rate = 7f, inverseRate = 0.142857f },
+            });
+
+            Assert.True(Currency.TryParse("700 " + name + " in USD", out _, out _, out _));
+            Assert.Equal("700 CNY = 100.00 USD", GetTexts(Currency.GetResult(rates, 700, name, "usd")));
+            Assert.Equal("100 USD = 700.00 CNY", GetTexts(Currency.GetResult(rates, 100, "dollars", name)));
+        }
+
         [Fact]
         public void CurrencyResultHasDayOfRate()
         {
