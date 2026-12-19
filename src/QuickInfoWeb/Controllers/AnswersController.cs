@@ -284,10 +284,29 @@ namespace QuickInfo.Controllers
 
             if (query.IsHelp)
             {
-                response = DivClass(response, "singleAnswerSection");
+                // The list of queries is a feature of the page (see addToHistory in scripts.js).
+                response = DivClass(response, "singleAnswerSection") +
+                    DivClass("Press Enter or click in the empty box for the list of your last queries.", "helpNote") +
+                    GetApiHint();
             }
 
             return response;
+        }
+
+        /// <summary>
+        /// The note below the help answers: the addresses that return an answer as plain text and as JSON.
+        /// </summary>
+        private static string GetApiHint()
+        {
+            const string textAddress = "api/answers?query=guid&format=text";
+            const string jsonAddress = "api/answers?query=guid&format=json";
+
+            // The target is given: with two arguments the call is A(hyperlink, target).
+            const string target = "_blank";
+            return DivClass(
+                "API: " + A(Escape(textAddress), textAddress, target) + " returns an answer as plain text, and " +
+                A(Escape("&format=json"), jsonAddress, target) + " returns it as JSON.",
+                "apiHint");
         }
     }
 }

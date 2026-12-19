@@ -15,6 +15,23 @@ var debounceTimer = 0;
 var demoTimer = 0;
 var pageLoaded = false;
 
+// The last queries of this browser are stored in localStorage under this name, the latest first.
+// The list is displayed by Enter or by a click in the empty input box.
+var historyKey = "quickinfo.history";
+var maxHistoryLength = 100;
+
+// A query is added to the list when its result has been on the page for this many milliseconds,
+// so that the parts of a query that is still being typed are not added. A query that is
+// entered with the Enter key, clicked or pasted is added at once.
+var historyDelay = 1500;
+var historyTimer = 0;
+
+// the first query of the list, if it was added after the delay: a longer query that starts with it replaces it
+var typedHistoryEntry = null;
+
+var historyShown = false;
+var inputBoxWasEmptyOnPress = false;
+
 // The load event is raised only after the analytics scripts are loaded,
 // and text that is entered before it would be ignored.
 if (document.readyState === "loading") {
@@ -40,13 +57,38 @@ function onPageLoad() {
 
     inputBox.onkeyup = function (e) {
         if (e.keyCode == 13) {
-            search(inputBox.value);
+            if (inputBox.value.trim()) {
+                addToHistory(inputBox.value, true);
+                search(inputBox.value);
+            } else {
+                // Enter in the empty box displays the list of queries, and Enter again removes it
+                if (historyShown) {
+                    hideHistory();
+                } else {
+                    showHistory();
+                }
+            }
         }
     };
 
     inputBox.oninput = function () {
         onSearchChange();
     };
+
+    // A click or a tap in the empty box displays the list of queries. The box has the focus
+    // when the page is loaded, so the focus alone does not display the list. A click on the
+    // button of the box that clears its text is a click in a box that is not empty yet.
+    inputBox.onpointerdown = function () {
+        inputBoxWasEmptyOnPress = !inputBox.value.trim();
+    };
+
+    inputBox.onclick = function () {
+        if (inputBoxWasEmptyOnPress && !inputBox.value.trim() && !historyShown) {
+            showHistory();
+        }
+    };
+
+    document.getElementById("outputDiv").addEventListener("click", onOutputClick);
 
     if (document.location.search === "?demo") {
         startDemo();
@@ -98,6 +140,7 @@ function encodeQuery(query) {
 // just set the inputBox.value
 function searchFor(query) {
     stopDemo();
+    addToHistory(query, true);
     showQuery(query);
 }
 
@@ -269,6 +312,148 @@ function showResult(id, query, html) {
     displayResults(html);
     updateUrl(query);
     updatePendingMark();
+
+    historyShown = false;
+    clearTimeout(historyTimer);
+    historyTimer = 0;
+    if (query && !demoTimer) {
+        historyTimer = setTimeout(function () {
+            historyTimer = 0;
+
+            // the text of the box is another one if the user typed on and the next result is not there yet
+            if (inputBox.value.trim() === query.trim()) {
+                addToHistory(query, false);
+            }
+        }, historyDelay);
+    }
+}
+
+function readHistory() {
+    try {
+        var list = JSON.parse(localStorage.getItem(historyKey));
+        if (Array.isArray(list)) {
+            return list.filter(function (item) {
+                return typeof item === "string" && item;
+            }).slice(0, maxHistoryLength);
+        }
+    } catch (err) {
+        // the browser does not let the page use the storage, or the stored text is not a list
+    }
+
+    return [];
+}
+
+function writeHistory(list) {
+    try {
+        localStorage.setItem(historyKey, JSON.stringify(list));
+    } catch (err) {
+        // the browser does not let the page use the storage, or the storage is full
+    }
+}
+
+// isEntered is true for a query that was entered with the Enter key, clicked, pasted or
+// opened by its address, and false for a query that was typed and then left in the box.
+function addToHistory(query, isEntered) {
+    query = query.trim();
+
+    // A JSON Web Token gives access to an account, and it is not stored.
+    if (!query || /^eyJ[\w-]+\.[\w-]+\.[\w-]*$/.test(query)) {
+        return;
+    }
+
+    var list = readHistory();
+
+    // "26.2 miles in km" replaces "26.2 miles", which was added when the typing stopped for a while
+    if (typedHistoryEntry !== null &&
+        list[0] === typedHistoryEntry &&
+        query !== typedHistoryEntry &&
+        query.indexOf(typedHistoryEntry) === 0) {
+        list.shift();
+    }
+
+    // a query that is in the list already is moved to the start of the list
+    list = list.filter(function (item) {
+        return item !== query;
+    });
+    list.unshift(query);
+    list = list.slice(0, maxHistoryLength);
+
+    typedHistoryEntry = isEntered ? null : query;
+    writeHistory(list);
+}
+
+function showHistory() {
+    stopDemo();
+    showResult(++lastRequestId, "", getHistoryHtml());
+    historyShown = true;
+}
+
+function hideHistory() {
+    showResult(++lastRequestId, "", "");
+}
+
+function getHistoryHtml() {
+    var list = readHistory();
+    if (list.length === 0) {
+        return getNoteHtml("No recent queries. The queries that you enter in this browser are listed here.");
+    }
+
+    var container = document.createElement("div");
+    container.className = "answersList";
+
+    var header = document.createElement("div");
+    header.className = "sectionHeader";
+    header.textContent = "Recent queries";
+    container.appendChild(header);
+
+    var links = document.createElement("div");
+    links.className = "historyList";
+    list.forEach(function (query) {
+        var link = document.createElement("a");
+        link.href = "?" + encodeQuery(query);
+        link.setAttribute("data-query", query);
+        link.title = query;
+        link.textContent = query;
+        links.appendChild(link);
+    });
+    container.appendChild(links);
+
+    var footer = document.createElement("div");
+    footer.className = "historyFooter";
+    footer.appendChild(document.createTextNode("The list is stored in this browser only. "));
+    var clear = document.createElement("a");
+    clear.href = "#";
+    clear.setAttribute("data-action", "clearHistory");
+    clear.textContent = "Clear the list";
+    footer.appendChild(clear);
+    container.appendChild(footer);
+
+    return container.outerHTML;
+}
+
+// the clicks on the links of the list of queries; the links of an answer of the server have their own handlers
+function onOutputClick(e) {
+    var link = e.target.closest ? e.target.closest("a") : null;
+    if (!link) {
+        return;
+    }
+
+    if (link.getAttribute("data-action") === "clearHistory") {
+        e.preventDefault();
+        if (confirm("Delete the list of recent queries?")) {
+            writeHistory([]);
+            typedHistoryEntry = null;
+            showHistory();
+        }
+
+        return;
+    }
+
+    // a click with Ctrl or Shift opens the address of the link in a new tab or window
+    if (link.hasAttribute("data-query") && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        searchFor(link.getAttribute("data-query"));
+    }
 }
 
 // While a request is not answered, the result on the page belongs to an earlier query.
@@ -409,7 +594,10 @@ function displayResults(data) {
 }
 
 function onPopState() {
-    searchFromCurrentUrl();
+    // The query of an earlier address is displayed again. It is added to the list of
+    // queries only if it stays on the page (see historyDelay), and not at once.
+    stopDemo();
+    showQuery(getQueryFromUrl());
 }
 
 // query is the query whose result is displayed; the text in the input box can be newer

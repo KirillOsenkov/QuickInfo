@@ -55,6 +55,8 @@ All the answers on http://quickinfo.io are instant as-you-type results, no need 
 
 Type `?` for help.
 
+Press Enter or click in the empty box for the list of your last 100 queries. The list is stored in the browser and is not sent to the server.
+
 ## Search engine of the browser
 
 The site has an [OpenSearch](https://developer.mozilla.org/en-US/docs/Web/XML/Guides/OpenSearch) description, so a browser can add it as a search engine. The address of a query is `http://quickinfo.io/?q=query`.

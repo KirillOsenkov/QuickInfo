@@ -67,6 +67,31 @@ namespace QuickInfo.Tests
         }
 
         [Fact]
+        public async Task HelpHasApiHintBelowAnswers()
+        {
+            var (content, _) = await Get("api/Answers?query=%3F");
+            int hint = content.IndexOf("<div class=\"apiHint\">", StringComparison.Ordinal);
+            Assert.True(hint > content.LastIndexOf("class=\"answerBlock\"", StringComparison.Ordinal));
+
+            // the note about the list of queries is between the answers and the API hint
+            int note = content.IndexOf("<div class=\"helpNote\">Press Enter or click in the empty box for the list of your last queries.</div>", StringComparison.Ordinal);
+            Assert.InRange(note, content.LastIndexOf("class=\"answerBlock\"", StringComparison.Ordinal), hint);
+            Assert.Contains("<a href=\"api/answers?query=guid&amp;format=text\" target=\"_blank\">api/answers?query=guid&amp;format=text</a>", content.Substring(hint));
+            Assert.Contains("<a href=\"api/answers?query=guid&amp;format=json\" target=\"_blank\">&amp;format=json</a>", content.Substring(hint));
+
+            // the two addresses of the hint return an answer
+            var (text, _) = await Get("api/answers?query=guid&format=text");
+            Assert.True(Guid.TryParseExact(text.Split(new[] { Environment.NewLine }, StringSplitOptions.None)[0], "D", out _));
+            var (json, _) = await Get("api/answers?query=guid&format=json");
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+            Assert.Equal("RandomGuid", document.RootElement.GetProperty("answers")[0].GetProperty("processor").GetString());
+
+            // only the help has the hint
+            (content, _) = await Get("api/Answers?query=255");
+            Assert.DoesNotContain("apiHint", content);
+        }
+
+        [Fact]
         public async Task AnswerIsHtmlWithoutFormat()
         {
             var (content, _) = await Get("api/Answers?query=255");

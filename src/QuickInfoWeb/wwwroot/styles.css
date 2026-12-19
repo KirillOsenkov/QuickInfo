@@ -116,6 +116,57 @@ a {
     font-size: 9pt;
 }
 
+/* the notes below the help answers */
+.helpNote {
+    margin: 10px;
+    color: gray;
+    font-size: small;
+}
+
+.apiHint {
+    margin: 10px 10px 40px 10px;
+    color: gray;
+    font-size: small;
+}
+
+/* The list of the last queries: each link on one line, the latest at the top. After 25 links
+   the list continues in the next column, so 100 links are four columns. */
+.historyList {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(25, auto);
+    grid-auto-columns: minmax(0, 320px);
+    column-gap: 30px;
+}
+
+    .historyList a {
+        display: block;
+        padding: 3px 0px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+/* one column on a narrow screen */
+@media (max-width: 700px) {
+    .historyList {
+        grid-auto-flow: row;
+        grid-template-rows: none;
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+        /* more space between the links, which are tapped with a finger */
+        .historyList a {
+            padding: 8px 0px;
+        }
+}
+
+.historyFooter {
+    margin: 20px 0px 40px 0px;
+    color: gray;
+    font-size: small;
+}
+
 .answersList {
 }
 
