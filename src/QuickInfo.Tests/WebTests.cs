@@ -67,6 +67,44 @@ namespace QuickInfo.Tests
         }
 
         [Fact]
+        public async Task EveryQueryOfDemoHasAnswer()
+        {
+            await using var application = new WebApplicationFactory<Program>();
+            using var client = application.CreateClient();
+
+            // the list of the queries in the script is a list of JSON strings
+            var script = await client.GetStringAsync("scripts.js");
+            int start = script.IndexOf("var terms = [", StringComparison.Ordinal);
+            Assert.True(start >= 0);
+            start = script.IndexOf('[', start);
+            int end = script.IndexOf("];", start, StringComparison.Ordinal);
+            using var list = System.Text.Json.JsonDocument.Parse(script.Substring(start, end - start + 1));
+            var terms = list.RootElement.EnumerateArray().Select(t => t.GetString()).ToArray();
+            Assert.True(terms.Length > 80);
+            Assert.Equal(terms.Length, terms.Distinct().Count());
+
+            foreach (var term in terms)
+            {
+                // the exchange rates are downloaded for this query
+                if (term == "150 EUR in USD")
+                {
+                    continue;
+                }
+
+                var json = await client.GetStringAsync("api/answers?format=json&query=" + Uri.EscapeDataString(term));
+                using var document = System.Text.Json.JsonDocument.Parse(json);
+
+                // one object for one query, and an array of objects for queries separated by "|"
+                var root = document.RootElement;
+                var results = root.ValueKind == System.Text.Json.JsonValueKind.Array ? root.EnumerateArray().ToArray() : new[] { root };
+                foreach (var result in results)
+                {
+                    Assert.True(result.GetProperty("answers").GetArrayLength() > 0, "no answer for the demo query " + term);
+                }
+            }
+        }
+
+        [Fact]
         public async Task HelpHasApiHintBelowAnswers()
         {
             var (content, _) = await Get("api/Answers?query=%3F");
