@@ -34,7 +34,16 @@ namespace QuickInfo
                 int index = SortedSearch.FindItem(data, input, t => t.code);
                 if (index >= 0 && index < data.Length)
                 {
-                    return Airport(index);
+                    // "goa" is the code of Genoa and the name of a state with two airports,
+                    // and "usa" is the code of an airport and the name of a country.
+                    var sameName = GetAirportsOfPlace(input, index);
+                    if (sameName.Count == 0)
+                    {
+                        return Airport(index);
+                    }
+
+                    sameName.Insert(0, index);
+                    return sameName.Take(10).Select(i => Airport(i)).ToArray();
                 }
             }
 
@@ -48,6 +57,30 @@ namespace QuickInfo
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// The airports whose city, state or country is exactly this text, without the airport at the given index.
+        /// </summary>
+        private static List<int> GetAirportsOfPlace(string place, int except)
+        {
+            var result = new List<int>();
+            for (int i = 0; i < data.Length; i++)
+            {
+                var a = data[i];
+                if (i != except &&
+                    (IsSame(a.city1, place) || IsSame(a.city2, place) || IsSame(a.city3, place) || IsSame(a.state, place) || IsSame(a.country, place)))
+                {
+                    result.Add(i);
+                }
+            }
+
+            return result;
+        }
+
+        private static bool IsSame(string left, string right)
+        {
+            return string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
         }
 
         private object GetAirports(IEnumerable<string> words)
@@ -734,7 +767,6 @@ namespace QuickInfo
             ("kih", "Kish International Airport", "", "", "Iran", "Kish Island", "", ""),
             ("kin", "Norman Manley International Airport", "", "", "Jamaica", "Kingston", "", ""),
             ("kir", "Kerry Airport", "", "", "Ireland", "Farranfore", "Kerry", ""),
-            ("kiv", "Chișinău International Airport", "", "", "Moldova", "Chișinău", "Chisinau", ""),
             ("kix", "Kansai International Airport", "", "", "Japan", "Osaka", "", ""),
             ("klo", "Kalibo International Airport", "", "", "Philippines", "Kalibo", "", ""),
             ("klu", "Airport Klagenfurt", "Klagenfurt Airport", "", "Austria", "Klagenfurt", "", ""),
@@ -1082,7 +1114,6 @@ namespace QuickInfo
             ("rdd", "Redding Municipal Airport", "", "California", "USA", "Redding", "", ""),
             ("rdu", "Raleigh–Durham International Airport", "", "North Carolina", "USA", "Raleigh", "Durham", ""),
             ("rec", "Aeroporto Internacional do Recife/Guararapes–Gilberto Freyre", "Recife/Guararapes–Gilberto Freyre International Airport", "Pernambuco", "Brazil", "Recife", "", ""),
-            ("rep", "Siem Reap International Airport", "", "", "Cambodia", "Siem Reap", "", ""),
             ("rfd", "Chicago Rockford International Airport", "", "Illinois", "USA", "Rockford", "", ""),
             ("rgi", "Rangiroa Airport", "", "French Polynesia", "France", "Rangiroa", "", ""),
             ("rgn", "Yangon International Airport", "", "", "Myanmar", "Yangon", "Rangoon", "Mingaladon"),
@@ -1181,7 +1212,7 @@ namespace QuickInfo
             ("sma", "Aeroporto de Santa Maria", "Santa Maria Airport", "Azores", "Portugal", "Vila do Porto", "Santa Maria", ""),
             ("smf", "Sacramento International Airport", "", "California", "USA", "Sacramento", "", ""),
             ("smi", "Samos International Airport, Aristarchos of Samos", "", "", "Greece", "Samos Island", "", ""),
-            ("sna", "John Wayne International Airport", "", "California", "USA", "Orange County", "Santa Ana", ""),
+            ("sna", "Orange County Airport", "", "California", "USA", "Orange County", "Santa Ana", ""),
             ("snn", "Shannon Airport", "", "", "Ireland", "Shannon", "", ""),
             ("snr", "Aéroport de Saint-Nazaire - Montoir", "Saint-Nazaire Montoir Airport", "", "France", "Saint-Nazaire", "", ""),
             ("sob", "Hévíz-Balaton Repülőtér", "Heviz-Balaton Airport", "", "Hungary", "Balaton", "Sármellék", "Sarmellek"),
@@ -1536,6 +1567,9 @@ namespace QuickInfo
             ("hld", "Hulunbuir Hailar Airport", "", "", "China", "Hailar", "Hulunbuir", ""),
             ("hlz", "Hamilton International Airport", "", "", "New Zealand", "Hamilton", "", ""),
             ("hny", "Hengyang Nanyue Airport", "", "", "China", "Hengyang", "", ""),
+            // No flights since February 2022, when the airspace of Ukraine was closed.
+            // The airport had more than a million passengers a year before that.
+            ("hrk", "Kharkiv International Airport", "", "", "Ukraine", "Kharkiv", "Osnova", ""),
             ("hsn", "Zhoushan Putuoshan International Airport", "", "", "China", "Zhoushan", "", ""),
             ("hti", "Hamilton Island Airport", "", "Queensland", "Australia", "Hamilton Island", "", ""),
             ("htn", "Hotan Airport", "", "", "China", "Hotan", "", ""),
@@ -1663,7 +1697,6 @@ namespace QuickInfo
             ("oss", "Osh International Airport", "", "", "Kyrgyzstan", "Osh", "", ""),
             ("pad", "Paderborn Lippstadt Airport", "", "", "Germany", "Paderborn", "Lippstadt", ""),
             ("pbc", "Hermanos Serdán International Airport", "", "", "Mexico", "Puebla", "", ""),
-            ("pbi", "Palm Beach International Airport", "", "Florida", "USA", "Palm Beach", "Miami", ""),
             ("pbo", "Paraburdoo Airport", "", "Western Australia", "Australia", "Paraburdoo", "", ""),
             ("pga", "Page Municipal Airport", "", "Arizona", "USA", "Page", "", ""),
             ("pgd", "Punta Gorda Airport", "", "Florida", "USA", "Punta Gorda", "", ""),
@@ -1725,6 +1758,9 @@ namespace QuickInfo
             ("tfu", "Chengdu Tianfu International Airport", "", "", "China", "Chengdu", "Jianyang", ""),
             ("tgo", "Tongliao Airport", "", "", "China", "Tongliao", "", ""),
             ("tgz", "Angel Albino Corzo International Airport", "", "", "Mexico", "Tuxtla Gutiérrez", "", ""),
+            // Tempelhof closed in 2008. It is here with the two other old airports of Berlin,
+            // TXL and SXF, which closed in 2020 and are in the list above.
+            ("thf", "Flughafen Berlin-Tempelhof", "Berlin Tempelhof Airport", "", "Germany", "Berlin", "Tempelhof", ""),
             ("tjq", "H A S Hanandjoeddin International Airport", "", "", "Indonesia", "Tanjung Pandan", "", ""),
             ("tkg", "Radin Inten II International Airport", "", "", "Indonesia", "Bandar Lampung", "", ""),
             ("tks", "Tokushima Awaodori Airport", "", "", "Japan", "Tokushima", "", ""),

@@ -41,6 +41,8 @@ namespace QuickInfo.Tests
         [InlineData("izmir", "Adnan Menderes International Airport")]
         [InlineData("santorini", "Santorini International Airport")]
         [InlineData("juneau", "Juneau International Airport")]
+        [InlineData("HRK", "Kharkiv International Airport|Kharkiv, Ukraine")]
+        [InlineData("kharkiv", "Kharkiv International Airport")]
         public void AirportsAddedLater(string query, string expected)
         {
             Assert.StartsWith(expected, Get<AirportCodes>(query));
@@ -52,21 +54,70 @@ namespace QuickInfo.Tests
         // airportcod.es has no page for these airports
         [InlineData("PUJ", false)]
         [InlineData("GCN", false)]
-        [InlineData("PBI", false)]
         public void AirportPageIsLinkedIfSiteHasIt(string query, bool expected)
         {
             Assert.Equal(expected, Get<AirportCodes>(query).Contains("https://airportcod.es/#airport/" + query.ToLowerInvariant()));
         }
 
         [Theory]
-        // Bishkek and Astana have new codes, and KIA was never the code of Kilimanjaro
+        // Bishkek, Astana, Chișinău, Siem Reap and Palm Beach have new codes,
+        // and KIA was never the code of Kilimanjaro
         [InlineData("FRU", "Manas")]
         [InlineData("TSE", "Astana")]
         [InlineData("KIA", "Kilimanjaro")]
+        [InlineData("KIV", "Chișinău")]
+        [InlineData("REP", "Siem Reap")]
+        [InlineData("PBI", "Palm Beach")]
+        [InlineData("IGY", "Wright Brothers")]
         public void ReplacedAirportCodes(string query, string airport)
         {
             // "TSE" is still the start of a word in the name of another airport
             Assert.DoesNotContain(airport, Get<AirportCodes>(query) ?? "");
+        }
+
+        [Theory]
+        [InlineData("RMO", "Chișinău International Airport")]
+        [InlineData("SAI", "Siem Reap-Angkor International Airport")]
+        [InlineData("DJT", "President Donald J. Trump International Airport")]
+        [InlineData("SNA", "Orange County Airport")]
+        public void AirportCodesOfToday(string query, string expected)
+        {
+            Assert.StartsWith(expected, Get<AirportCodes>(query));
+        }
+
+        [Theory]
+        // closed, and kept in the list: airportcod.es has pages for Tegel and Schönefeld and none for Tempelhof
+        [InlineData("TXL", "Berlin Tegel Airport", true)]
+        [InlineData("SXF", "Berlin Schönefeld Airport", true)]
+        [InlineData("THF", "Berlin Tempelhof Airport", false)]
+        public void OldAirportsOfBerlin(string query, string expected, bool hasPage)
+        {
+            var result = Get<AirportCodes>(query);
+            Assert.StartsWith(expected + "|Berlin, Germany", result);
+            Assert.Equal(hasPage, result.Contains("https://airportcod.es/#airport/" + query.ToLowerInvariant()));
+            Assert.Contains(expected, Get<AirportCodes>("berlin"));
+        }
+
+        [Fact]
+        public void AirportCodeThatIsAlsoNameOfPlace()
+        {
+            // the airport with this code is first, then the airports of the place with this name
+            var goa = Get<AirportCodes>("goa");
+            Assert.StartsWith("Cristoforo Colombo Airport|Genoa, Italy", goa);
+            Assert.Contains("Goa International Airport", goa);
+            Assert.Contains("Manohar International Airport", goa);
+
+            var kos = Get<AirportCodes>("KOS");
+            Assert.StartsWith("Sihanouk International Airport", kos);
+            Assert.Contains("Kos International Airport", kos);
+
+            var usa = Get<AirportCodes>("usa");
+            Assert.StartsWith("Concord-Padgett Regional Airport", usa);
+            Assert.Contains("Lehigh Valley International Airport", usa);
+
+            // one airport: no place has the name "SEA", and Van is the city of the airport VAN itself
+            Assert.Equal(1, Get<AirportCodes>("SEA").Split(new[] { "Airport code: " }, StringSplitOptions.None).Length - 1);
+            Assert.Equal(1, Get<AirportCodes>("van").Split(new[] { "Airport code: " }, StringSplitOptions.None).Length - 1);
         }
 
         [Fact]
