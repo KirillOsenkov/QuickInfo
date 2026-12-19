@@ -42,6 +42,8 @@ namespace QuickInfo.Tests
         [InlineData("santorini", "Santorini International Airport")]
         [InlineData("juneau", "Juneau International Airport")]
         [InlineData("HRK", "Kharkiv International Airport|Kharkiv, Ukraine")]
+        // the place of the first powered flight on another planet, from airportcod.es
+        [InlineData("IGY", "Wright Brothers Field|Jezero Crater, Mars")]
         [InlineData("kharkiv", "Kharkiv International Airport")]
         public void AirportsAddedLater(string query, string expected)
         {
@@ -68,7 +70,6 @@ namespace QuickInfo.Tests
         [InlineData("KIV", "Chișinău")]
         [InlineData("REP", "Siem Reap")]
         [InlineData("PBI", "Palm Beach")]
-        [InlineData("IGY", "Wright Brothers")]
         public void ReplacedAirportCodes(string query, string airport)
         {
             // "TSE" is still the start of a word in the name of another airport
