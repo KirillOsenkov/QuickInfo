@@ -1,8 +1,10 @@
+using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using QuickInfo.Controllers;
 
 namespace QuickInfo
 {
@@ -30,7 +32,13 @@ namespace QuickInfo
             }
 
             app.UseDefaultFiles();
-            app.UseStaticFiles();
+            app.UseStaticFiles(new StaticFileOptions
+            {
+                // Without this header a browser uses its copy of the page, the script and
+                // the stylesheet for some time after a deployment without asking the server.
+                // With it the browser asks every time, and an unchanged file is not sent again.
+                OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = "no-cache"
+            });
 
             app.UseRouting();
 
@@ -38,6 +46,10 @@ namespace QuickInfo
             {
                 endpoints.MapControllers();
             });
+
+            // The engine is created and one query is answered while the server starts.
+            // Otherwise this is done during the first query, which then takes much longer.
+            Task.Run(() => AnswersController.Instance.GetResults(new WebQuery("1")));
         }
     }
 }

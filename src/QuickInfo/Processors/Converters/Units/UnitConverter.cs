@@ -58,12 +58,6 @@ namespace QuickInfo
                         HelpTable
                         (
                             ("29 mpg", "")
-                        ),
-                        SectionHeader("Currency converter"),
-                        HelpTable
-                        (
-                            ("150 EUR in USD", ""),
-                            ("$4000", "")
                         )
                     }
                 };

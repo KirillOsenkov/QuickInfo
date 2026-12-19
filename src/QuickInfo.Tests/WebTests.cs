@@ -24,6 +24,21 @@ namespace QuickInfo.Tests
         }
 
         [Theory]
+        [InlineData("/")]
+        [InlineData("/scripts.js")]
+        [InlineData("/styles.css")]
+        public async Task BrowserIsToldToAskForChangedStaticFiles(string path)
+        {
+            await using var application = new WebApplicationFactory<Program>();
+            using var client = application.CreateClient();
+
+            using var response = await client.GetAsync(path);
+            Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+            Assert.True(response.Headers.CacheControl?.NoCache);
+            Assert.NotNull(response.Headers.ETag);
+        }
+
+        [Theory]
         // The query is displayed as the header of each answer of a multiple query.
         [InlineData("<img src=x onerror=alert(1)>|x")]
         // The URL decoder displays the decoded text.

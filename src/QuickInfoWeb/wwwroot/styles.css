@@ -57,6 +57,11 @@ a {
     font-size: medium;
 }
 
+    /* the result of an earlier query, displayed while the request for the current query is not answered */
+    #outputDiv.pending {
+        opacity: 0.4;
+    }
+
 .swatch {
     border: 1px solid transparent;
     width: 50px;
