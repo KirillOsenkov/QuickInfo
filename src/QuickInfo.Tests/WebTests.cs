@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -36,6 +37,189 @@ namespace QuickInfo.Tests
             Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
             Assert.True(response.Headers.CacheControl?.NoCache);
             Assert.NotNull(response.Headers.ETag);
+        }
+
+        private static async Task<(string content, string contentType)> Get(string path, string accept = null)
+        {
+            await using var application = new WebApplicationFactory<Program>();
+            using var client = application.CreateClient();
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, path);
+            if (accept != null)
+            {
+                request.Headers.Add("Accept", accept);
+            }
+
+            using var response = await client.SendAsync(request);
+            Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+            return (await response.Content.ReadAsStringAsync(), response.Content.Headers.ContentType?.ToString());
+        }
+
+        [Fact]
+        public async Task HelpIsRenderedForEveryProcessor()
+        {
+            var (content, _) = await Get("api/Answers?query=%3F");
+            Assert.DoesNotContain("class=\"exception\"", content);
+            Assert.Contains("15% of 80", content);
+            Assert.Contains("nato quick", content);
+            Assert.Contains("#fff on #777", content);
+            Assert.Contains("192.168.1.0/24", content);
+        }
+
+        [Fact]
+        public async Task AnswerIsHtmlWithoutFormat()
+        {
+            var (content, _) = await Get("api/Answers?query=255");
+            Assert.Contains("<div", content);
+            Assert.Contains("255 = 0xFF", content);
+        }
+
+        [Theory]
+        [InlineData("api/Answers?query=255&format=text", null)]
+        [InlineData("api/Answers?query=255&format=TEXT", null)]
+        [InlineData("api/Answers?query=255", "text/plain")]
+        public async Task AnswerAsText(string path, string accept)
+        {
+            var (content, contentType) = await Get(path, accept);
+            Assert.Equal("text/plain; charset=utf-8", contentType);
+            Assert.DoesNotContain("<", content);
+            Assert.Contains("Factors: 3 5 17", content);
+            Assert.Contains("255 = 0xFF", content);
+            Assert.Contains("CCLV", content);
+        }
+
+        [Fact]
+        public async Task AnswerAsTextIsOnlyTheAnswer()
+        {
+            var (content, _) = await Get("api/Answers?format=text&query=" + Uri.EscapeDataString("3 tsp in tbsp"));
+            Assert.Equal("3 tsp = 1 tbsp", content);
+
+            (content, _) = await Get("api/Answers?format=text&query=guid");
+            var lines = content.Split(new[] { Environment.NewLine }, StringSplitOptions.None);
+            Assert.Equal(2, lines.Length);
+            Assert.True(Guid.TryParseExact(lines[0], "D", out var guid));
+            Assert.Equal(guid.ToString("D").ToUpperInvariant(), lines[1]);
+
+            (content, _) = await Get("api/Answers?format=text&query=zzzzqqqqxxxx");
+            Assert.Equal("", content);
+
+            (content, _) = await Get("api/Answers?format=text");
+            Assert.Equal("", content);
+        }
+
+        [Theory]
+        [InlineData("api/Answers?query=255&format=json", null)]
+        [InlineData("api/Answers?query=255", "application/json")]
+        public async Task AnswerAsJson(string path, string accept)
+        {
+            var (content, contentType) = await Get(path, accept);
+            Assert.Equal("application/json; charset=utf-8", contentType);
+
+            using var json = System.Text.Json.JsonDocument.Parse(content);
+            var root = json.RootElement;
+            Assert.Equal("255", root.GetProperty("query").GetString());
+
+            var answers = root.GetProperty("answers").EnumerateArray().ToArray();
+            var hex = answers.Single(a => a.GetProperty("processor").GetString() == "Hex");
+            Assert.Equal("255 = 0xFF", hex.GetProperty("text").GetString());
+
+            // the result of the Hex processor is a list with one paragraph
+            var paragraph = hex.GetProperty("result").EnumerateArray().Single();
+            Assert.Equal("255 = 0xFF", paragraph.GetProperty("text").GetString());
+            Assert.Equal("Paragraph", paragraph.GetProperty("kind").GetString());
+            Assert.Equal("Fixed", paragraph.GetProperty("style").GetString());
+        }
+
+        [Fact]
+        public async Task SeveralQueriesAsTextAndJson()
+        {
+            var (content, _) = await Get("api/Answers?format=text&query=" + Uri.EscapeDataString("3 tsp in tbsp|1 cup in oz"));
+            Assert.Equal(
+                "> 3 tsp in tbsp" + Environment.NewLine + "3 tsp = 1 tbsp" + Environment.NewLine + Environment.NewLine +
+                "> 1 cup in oz" + Environment.NewLine + "1 cup = 8 fl.oz.",
+                content);
+
+            (content, _) = await Get("api/Answers?format=json&query=" + Uri.EscapeDataString("3 tsp in tbsp|zzzzqqqqxxxx"));
+            using var json = System.Text.Json.JsonDocument.Parse(content);
+            var queries = json.RootElement.EnumerateArray().ToArray();
+            Assert.Equal(2, queries.Length);
+            Assert.Equal("3 tsp in tbsp", queries[0].GetProperty("query").GetString());
+            Assert.Equal("3 tsp = 1 tbsp", queries[0].GetProperty("answers")[0].GetProperty("text").GetString());
+            Assert.Equal(0, queries[1].GetProperty("answers").GetArrayLength());
+        }
+
+        [Fact]
+        public async Task JsonHasTextOfQueryAsItIs()
+        {
+            var (content, _) = await Get("api/Answers?format=json&query=" + Uri.EscapeDataString("<b>\"é\"</b>"));
+            using var json = System.Text.Json.JsonDocument.Parse(content);
+            Assert.Equal("<b>\"é\"</b>", json.RootElement.GetProperty("query").GetString());
+        }
+
+        [Fact]
+        public async Task OpenSearchDescriptionHasAddressOfSite()
+        {
+            var (content, contentType) = await Get("opensearch.xml");
+            Assert.Equal("application/opensearchdescription+xml", contentType);
+
+            var xml = System.Xml.Linq.XDocument.Parse(content);
+            System.Xml.Linq.XNamespace ns = "http://a9.com/-/spec/opensearch/1.1/";
+            Assert.Equal("Quick Info", xml.Root.Element(ns + "ShortName").Value);
+            Assert.Equal("http://localhost/?q={searchTerms}", xml.Root.Element(ns + "Url").Attribute("template").Value);
+            Assert.Equal("http://localhost/favicon.ico", xml.Root.Element(ns + "Image").Value);
+
+            var (page, _) = await Get("/");
+            Assert.Contains("<link rel=\"search\" type=\"application/opensearchdescription+xml\" title=\"Quick Info\" href=\"opensearch.xml\">", page);
+        }
+
+        [Fact]
+        public void OpenSearchDescriptionIsXmlForAnyHost()
+        {
+            var xml = System.Xml.Linq.XDocument.Parse(OpenSearch.GetDescription("https", "a<b>&\"c\""));
+            System.Xml.Linq.XNamespace ns = "http://a9.com/-/spec/opensearch/1.1/";
+            Assert.Equal("https://a<b>&\"c\"/?q={searchTerms}", xml.Root.Element(ns + "Url").Attribute("template").Value);
+        }
+
+        [Theory]
+        [InlineData("favicon.ico", "image/x-icon")]
+        [InlineData("favicon.svg", "image/svg+xml")]
+        public async Task PageHasIcon(string path, string expectedContentType)
+        {
+            await using var application = new WebApplicationFactory<Program>();
+            using var client = application.CreateClient();
+
+            using var response = await client.GetAsync(path);
+            Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal(expectedContentType, response.Content.Headers.ContentType?.MediaType);
+
+            var bytes = await response.Content.ReadAsByteArrayAsync();
+            if (path.EndsWith(".ico"))
+            {
+                // an icon file with three pictures: 16, 32 and 48 pixels
+                Assert.Equal(new byte[] { 0, 0, 1, 0, 3, 0 }, bytes.Take(6));
+                Assert.Equal(new byte[] { 16, 32, 48 }, new[] { bytes[6], bytes[6 + 16], bytes[6 + 32] });
+            }
+            else
+            {
+                System.Xml.Linq.XDocument.Parse(System.Text.Encoding.UTF8.GetString(bytes));
+            }
+
+            var page = await client.GetStringAsync("/");
+            Assert.Contains("href=\"" + path + "\"", page);
+        }
+
+        [Fact]
+        public void PreformattedTextAndColorSampleAreRendered()
+        {
+            var html = HtmlRenderer.RenderObject(NodeFactory.Preformatted("{\n  \"a\": 1\n}"));
+            Assert.Contains("<div class=\"fixed preformatted\">{<br/>  &quot;a&quot;: 1<br/>}</div>", html);
+
+            // a line break of Windows is one line break
+            html = HtmlRenderer.RenderObject(NodeFactory.Preformatted("{\r\n  \"a\": 1\r\n}"));
+            Assert.Contains("<div class=\"fixed preformatted\">{<br/>  &quot;a&quot;: 1<br/>}</div>", html);
+
+            html = HtmlRenderer.RenderObject(NodeFactory.ColorSample("text", "#FFFFFF", "#777777"));
+            Assert.Contains("<div class=\"colorSample\" style=\"color:#FFFFFF;background:#777777\">text</div>", html);
         }
 
         [Theory]

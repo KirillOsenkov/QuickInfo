@@ -19,10 +19,12 @@ namespace QuickInfo
         public static readonly Unit Yard = new Unit("yd", "yard", "yards");
         public static readonly Unit Meter = new Unit("m", "meter", "metre", "meters", "metres");
 
-        public static readonly Unit Mph = new Unit("mph", "mile/h", "miles/h", "mile/hour", "miles/hour");
-        public static readonly Unit Kmh = new Unit("kmh", "km/h", "km/hour", "kilometer/hour", "kilometers/hour");
+        public static readonly Unit Mph = new Unit("mph", "mi/h", "mile/h", "miles/h", "mi/hour", "mile/hour", "miles/hour");
+        public static readonly Unit Kmh = new Unit("kmh", "km/h", "kph", "km/hour", "kilometer/hour", "kilometers/hour");
         public static readonly Unit FtSecond = new Unit("f/s", "fps", "ft/s", "foot/s", "foot/second", "feet/s", "feet/second");
-        public static readonly Unit Mps = new Unit("m/s", "mps", "meters/second");
+        public static readonly Unit Mps = new Unit("m/s", "mps", "m/sec", "meter/second", "meters/second");
+        public static readonly Unit Kms = new Unit("km/s", "km/sec", "km/second", "kilometer/second", "kilometers/second");
+        public static readonly Unit Mis = new Unit("mi/s", "mi/sec", "mile/s", "miles/s", "mile/second", "miles/second");
         public static readonly Unit Knot = new Unit("knot", "knots");
 
         public static readonly Unit Fahrenheit = new Unit("f", "fahrenheit", "fahrenheits");
@@ -31,8 +33,11 @@ namespace QuickInfo
 
         public static readonly Unit Gallon = new Unit("gallon", "gallons");
         public static readonly Unit Quart = new Unit("quart", "quarts");
-        public static readonly Unit Pint = new Unit("pint");
-        public static readonly Unit FluidOunce = new Unit("fl.oz.", "fl.oz", "fluid ounce", "fluid ounces");
+        public static readonly Unit Pint = new Unit("pint", "pints");
+        public static readonly Unit Cup = new Unit("cup", "cups");
+        public static readonly Unit FluidOunce = new Unit("fl.oz.", "fl.oz", "floz", "fluid ounce", "fluid ounces");
+        public static readonly Unit Tablespoon = new Unit("tbsp", "tablespoon", "tablespoons");
+        public static readonly Unit Teaspoon = new Unit("tsp", "teaspoon", "teaspoons");
         public static readonly Unit Liter = new Unit("l", "liter", "liters", "litre", "litres");
         public static readonly Unit Milliliter = new Unit("ml", "milliliter", "milliliters", "millilitre", "millilitres");
         public static readonly Unit CubicMeter = new Unit("m³", "m3");
@@ -115,30 +120,60 @@ namespace QuickInfo
             new Conversion(Kmh, Mps, p => p / 3.6),
             new Conversion(Knot, Kmh, p => p * 1.852),
             new Conversion(Kmh, Knot, p => p / 1.852),
+            new Conversion(Mps, Mph, p => p / 0.44704),
+            new Conversion(Mph, Mps, p => p * 0.44704),
+            new Conversion(Kms, Kmh, p => p * 3600),
+            new Conversion(Kmh, Kms, p => p / 3600) { IsListed = false },
+            new Conversion(Kms, Mps, p => p * 1000),
+            new Conversion(Mps, Kms, p => p / 1000) { IsListed = false },
+            new Conversion(Kms, Mis, p => p / 1.609344),
+            new Conversion(Mis, Kms, p => p * 1.609344),
+            new Conversion(Mis, Mph, p => p * 3600),
+            new Conversion(Mph, Mis, p => p / 3600) { IsListed = false },
 
             new Conversion(Fahrenheit, Celsius, p => (p - 32) * 5 / 9, "f2"),
             new Conversion(Celsius, Fahrenheit, p => p * 9 / 5 + 32, "f2"),
             new Conversion(Kelvin, Celsius, p => p - 273.15, "f2"),
             new Conversion(Celsius, Kelvin, p => p + 273.15, "f2"),
 
-            new Conversion(Gallon, Liter, p => p * 3.78541178),
-            new Conversion(Liter, Gallon, p => p / 3.78541178),
-            new Conversion(Quart, Liter, p => p * 0.94635295),
-            new Conversion(Liter, Quart, p => p / 0.94635295),
-            new Conversion(Pint, Liter, p => p * 0.47317647),
-            new Conversion(Liter, Pint, p => p / 0.47317647),
-            new Conversion(FluidOunce, Liter, p => p / 33.8140227),
-            new Conversion(Liter, FluidOunce, p => p * 33.8140227),
+            // The US liquid units are exact: an inch is 2.54 cm, a gallon is 231 cubic inches
+            // (3.785411784 l), and the smaller units are fractions of the gallon.
+            new Conversion(Gallon, Liter, p => p * 3.785411784),
+            new Conversion(Liter, Gallon, p => p / 3.785411784),
+            new Conversion(Gallon, Quart, p => p * 4),
+            new Conversion(Quart, Gallon, p => p / 4) { IsListed = false },
+            new Conversion(Quart, Liter, p => p * 0.946352946),
+            new Conversion(Liter, Quart, p => p / 0.946352946),
+            new Conversion(Quart, Cup, p => p * 4),
+            new Conversion(Cup, Quart, p => p / 4) { IsListed = false },
+            new Conversion(Pint, Liter, p => p * 0.473176473),
+            new Conversion(Liter, Pint, p => p / 0.473176473),
+            new Conversion(Pint, Cup, p => p * 2),
+            new Conversion(Cup, Pint, p => p / 2) { IsListed = false },
+            new Conversion(Cup, Milliliter, p => p * 236.5882365),
+            new Conversion(Milliliter, Cup, p => p / 236.5882365) { IsListed = false },
+            new Conversion(Cup, FluidOunce, p => p * 8),
+            new Conversion(FluidOunce, Cup, p => p / 8) { IsListed = false },
+            new Conversion(FluidOunce, Liter, p => p * 0.0295735295625),
+            new Conversion(Liter, FluidOunce, p => p / 0.0295735295625),
             new Conversion(Milliliter, Liter, p => p / 1000),
             new Conversion(Liter, Milliliter, p => p * 1000),
             new Conversion(CubicMeter, Liter, p => p * 1000),
             new Conversion(Liter, CubicMeter, p => p / 1000),
-            new Conversion(CubicFoot, Liter, p => p * 28.3168466),
-            new Conversion(Liter, CubicFoot, p => p / 28.3168466),
-            new Conversion(CubicInch, Liter, p => p * 0.01638706),
-            new Conversion(Liter, CubicInch, p => p / 0.01638706),
-            new Conversion(FluidOunce, Milliliter, p => p / 0.0338140227),
-            new Conversion(Milliliter, FluidOunce, p => p * 0.0338140227),
+            new Conversion(CubicFoot, Liter, p => p * 28.316846592),
+            new Conversion(Liter, CubicFoot, p => p / 28.316846592),
+            new Conversion(CubicInch, Liter, p => p * 0.016387064),
+            new Conversion(Liter, CubicInch, p => p / 0.016387064),
+            new Conversion(FluidOunce, Milliliter, p => p * 29.5735295625),
+            new Conversion(Milliliter, FluidOunce, p => p / 29.5735295625),
+            new Conversion(FluidOunce, Tablespoon, p => p * 2),
+            new Conversion(Tablespoon, FluidOunce, p => p / 2),
+            new Conversion(Tablespoon, Milliliter, p => p * 14.78676478125),
+            new Conversion(Milliliter, Tablespoon, p => p / 14.78676478125) { IsListed = false },
+            new Conversion(Tablespoon, Teaspoon, p => p * 3),
+            new Conversion(Teaspoon, Tablespoon, p => p / 3),
+            new Conversion(Teaspoon, Milliliter, p => p * 4.92892159375),
+            new Conversion(Milliliter, Teaspoon, p => p / 4.92892159375) { IsListed = false },
 
             new Conversion(SquareKilometer, SquareMeter, p => p * 1000000),
             new Conversion(SquareMeter, SquareKilometer, p => p / 1000000),

@@ -7,7 +7,8 @@ namespace QuickInfo
     public enum IntegerKind
     {
         Decimal,
-        Hexadecimal
+        Hexadecimal,
+        Binary
     }
 
     public class Integer : IStructureParser
@@ -78,11 +79,42 @@ namespace QuickInfo
         /// </summary>
         public bool TryForceHexadecimalValue(out int result)
         {
+            if (Kind == IntegerKind.Binary)
+            {
+                result = 0;
+                return false;
+            }
+
             string digits = Kind == IntegerKind.Hexadecimal
                 ? HexDigits
                 : Value.ToString(CultureInfo.InvariantCulture);
 
             return ("0" + digits).TryParseHex(out result);
+        }
+
+        /// <summary>
+        /// Reads a binary literal such as "0b1010". Returns false for any other text.
+        /// </summary>
+        public static bool TryParseBinary(string text, out BigInteger result)
+        {
+            result = BigInteger.Zero;
+            if (text.Length < 3 || text.Length > 2 + 256 || text[0] != '0' || (text[1] != 'b' && text[1] != 'B'))
+            {
+                return false;
+            }
+
+            for (int i = 2; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (c != '0' && c != '1')
+                {
+                    return false;
+                }
+
+                result = (result << 1) + (c - '0');
+            }
+
+            return true;
         }
 
         public bool TryGetInt32(out int int32)
@@ -116,6 +148,16 @@ namespace QuickInfo
             {
                 return new Integer(result)
                 {
+                    OriginalText = trimmed
+                };
+            }
+
+            // "0b1010" is a binary literal, although its characters are hex digits as well.
+            if (TryParseBinary(trimmed, out result))
+            {
+                return new Integer(result)
+                {
+                    Kind = IntegerKind.Binary,
                     OriginalText = trimmed
                 };
             }

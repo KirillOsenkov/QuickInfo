@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Colourful;
 using static QuickInfo.NodeFactory;
 
@@ -19,11 +20,17 @@ namespace QuickInfo
                     ("red", "Named color"),
                     ("#FFC0CB", "Hex color"),
                     ("rgb 23 145 175", "RGB"),
-                    ("rgb(rnd*255, rnd*255, rnd*255)", "Random RGB color")
+                    ("rgb(rnd*255, rnd*255, rnd*255)", "Random RGB color"),
+                    ("hsl(210, 50%, 40%)", "HSL, also hsv(…), cmyk(…) and oklch(…)")
                 );
             }
 
             var input = query.OriginalInputTrim;
+
+            if (TryParseFunction(input, out var functionColor))
+            {
+                return GetResult(functionColor.r, functionColor.g, functionColor.b);
+            }
 
             if (string.Equals(input, "color", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(input, "colors", StringComparison.OrdinalIgnoreCase))
@@ -92,6 +99,169 @@ namespace QuickInfo
             }
 
             return null;
+        }
+
+        // hsl(210, 50%, 40%), hsl(210 50% 40% / 0.5), hsl 210 50 40, oklch(0.6 0.15 250)
+        private static readonly Regex function = new Regex(
+            @"^(hsla?|hsv|hsb|cmyk|oklch)\s*[\s(]\s*([-+0-9.,%°/\sdeg]+?)\s*\)?$",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        private static readonly char[] argumentSeparators = { ' ', ',', '/' };
+
+        /// <summary>
+        /// Reads a color in the hsl(), hsv(), cmyk() or oklch() notation.
+        /// </summary>
+        public static bool TryParseFunction(string text, out (int r, int g, int b) color)
+        {
+            color = default;
+            if (text.Length < 7 || text.Length > 60)
+            {
+                return false;
+            }
+
+            var match = function.Match(text);
+            if (!match.Success)
+            {
+                return false;
+            }
+
+            var name = match.Groups[1].Value.ToLowerInvariant();
+            var arguments = match.Groups[2].Value.Split(argumentSeparators, StringSplitOptions.RemoveEmptyEntries);
+            var values = new double[arguments.Length];
+            var isPercent = new bool[arguments.Length];
+            for (int i = 0; i < arguments.Length; i++)
+            {
+                var argument = arguments[i].ToLowerInvariant();
+                if (argument.EndsWith("%", StringComparison.Ordinal))
+                {
+                    isPercent[i] = true;
+                    argument = argument.Substring(0, argument.Length - 1);
+                }
+                else if (argument.EndsWith("deg", StringComparison.Ordinal))
+                {
+                    argument = argument.Substring(0, argument.Length - 3);
+                }
+                else if (argument.EndsWith("°", StringComparison.Ordinal))
+                {
+                    argument = argument.Substring(0, argument.Length - 1);
+                }
+
+                if (!double.TryParse(argument, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out values[i]))
+                {
+                    return false;
+                }
+            }
+
+            // a percentage, with or without the percent sign, as a number from 0 to 1
+            double FromPercent(int index) => System.Math.Min(1, System.Math.Max(0, values[index] / 100));
+
+            if (name == "cmyk")
+            {
+                if (values.Length != 4)
+                {
+                    return false;
+                }
+
+                color = ColorSpaces.CmykToRgb(FromPercent(0), FromPercent(1), FromPercent(2), FromPercent(3));
+                return true;
+            }
+
+            // an alpha value can follow the three numbers, and it is not used
+            if (values.Length != 3 && values.Length != 4)
+            {
+                return false;
+            }
+
+            if (name == "oklch")
+            {
+                // lightness from 0 to 1 or as a percentage; a chroma of 100% is 0.4
+                double lightness = isPercent[0] ? values[0] / 100 : values[0];
+                double chroma = isPercent[1] ? values[1] / 100 * 0.4 : values[1];
+                if (lightness < 0 || lightness > 1 || chroma < 0 || chroma > 1)
+                {
+                    return false;
+                }
+
+                color = ColorSpaces.OklchToRgb(lightness, chroma, values[2]);
+                return true;
+            }
+
+            if (System.Math.Abs(values[0]) > 3600 || values[1] < 0 || values[1] > 100 || values[2] < 0 || values[2] > 100)
+            {
+                return false;
+            }
+
+            color = name == "hsv" || name == "hsb"
+                ? ColorSpaces.HsvToRgb(values[0], FromPercent(1), FromPercent(2))
+                : ColorSpaces.HslToRgb(values[0], FromPercent(1), FromPercent(2));
+            return true;
+        }
+
+        /// <summary>
+        /// Reads a color that is a name ("red"), a hex color ("#F00", "#FF0000"), rgb(255, 0, 0),
+        /// or a color in the hsl(), hsv(), cmyk() or oklch() notation.
+        /// </summary>
+        public static bool TryParseColor(string text, out (int r, int g, int b) color)
+        {
+            color = default;
+            text = text.Trim();
+
+            if (knownColors.TryGetValue(text, out var hex))
+            {
+                color = ParseHex(hex);
+                return true;
+            }
+
+            if (text.Length > 1 && text[0] == '#')
+            {
+                hex = text.Substring(1);
+                if ((hex.Length == 3 || hex.Length == 6) && hex.All(c => c.IsHexOrDecimalChar()))
+                {
+                    color = ParseHex(hex);
+                    return true;
+                }
+
+                return false;
+            }
+
+            var rgb = rgbFunction.Match(text);
+            if (rgb.Success)
+            {
+                int r = int.Parse(rgb.Groups[1].Value, CultureInfo.InvariantCulture);
+                int g = int.Parse(rgb.Groups[2].Value, CultureInfo.InvariantCulture);
+                int b = int.Parse(rgb.Groups[3].Value, CultureInfo.InvariantCulture);
+                if (r > 255 || g > 255 || b > 255)
+                {
+                    return false;
+                }
+
+                color = (r, g, b);
+                return true;
+            }
+
+            return TryParseFunction(text, out color);
+        }
+
+        private static readonly Regex rgbFunction = new Regex(
+            @"^rgb\s*\(\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*\)$",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        private static (int r, int g, int b) ParseHex(string hex)
+        {
+            if (hex.Length == 3)
+            {
+                hex = new string(new[] { hex[0], hex[0], hex[1], hex[1], hex[2], hex[2] });
+            }
+
+            return (
+                int.Parse(hex.Substring(0, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture),
+                int.Parse(hex.Substring(2, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture),
+                int.Parse(hex.Substring(4, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture));
+        }
+
+        public static string ToHexColor((int r, int g, int b) color)
+        {
+            return "#" + color.r.ToHexByte() + color.g.ToHexByte() + color.b.ToHexByte();
         }
 
         private object RenderColorTable()
@@ -178,6 +348,8 @@ namespace QuickInfo
                 result.Add(swatchName);
             }
 
+            result.Add(NameValueTable(null, right => right.Style = NodeStyles.Fixed, GetNotations(r, g, b)));
+
             var nearestColors = GetNearestColors(r, g, b).Take(15);
 
             result.Add(SectionHeader("Closest named colors:"));
@@ -218,6 +390,36 @@ namespace QuickInfo
             result.Add(table);
 
             return result;
+        }
+
+        /// <summary>
+        /// The color in the notations of CSS and of graphics programs.
+        /// </summary>
+        public static (string, string)[] GetNotations(int r, int g, int b)
+        {
+            var culture = CultureInfo.InvariantCulture;
+            string Number(double value, string format = "0.#") => value.ToString(format, culture);
+            string ToPercent(double value) => Number(value * 100) + "%";
+
+            var hsl = ColorSpaces.RgbToHsl(r, g, b);
+            var hsv = ColorSpaces.RgbToHsv(r, g, b);
+            var cmyk = ColorSpaces.RgbToCmyk(r, g, b);
+            var oklch = ColorSpaces.RgbToOklch(r, g, b);
+            if (oklch.c < 0.0005)
+            {
+                // the chroma is displayed as 0, and a color without chroma has no hue
+                oklch = (oklch.l, 0, 0);
+            }
+
+            return new[]
+            {
+                ("Hex:", "#" + r.ToHexByte() + g.ToHexByte() + b.ToHexByte()),
+                ("RGB:", $"rgb({r}, {g}, {b})"),
+                ("HSL:", $"hsl({Number(hsl.h)}, {ToPercent(hsl.s)}, {ToPercent(hsl.l)})"),
+                ("HSV:", $"hsv({Number(hsv.h)}, {ToPercent(hsv.s)}, {ToPercent(hsv.v)})"),
+                ("CMYK:", $"cmyk({ToPercent(cmyk.c)}, {ToPercent(cmyk.m)}, {ToPercent(cmyk.y)}, {ToPercent(cmyk.k)})"),
+                ("OKLCH:", $"oklch({Number(oklch.l, "0.###")} {Number(oklch.c, "0.###")} {Number(oklch.h, "0.##")})"),
+            };
         }
 
         private IEnumerable<string> GetNearestColors(int r, int g, int b)

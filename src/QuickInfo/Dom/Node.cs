@@ -122,6 +122,35 @@ namespace QuickInfo
             };
         }
 
+        /// <summary>
+        /// Text in a fixed-width font whose spaces and line breaks are displayed as they are, such as indented JSON.
+        /// </summary>
+        public static Node Preformatted(string text)
+        {
+            return new Node
+            {
+                Style = NodeStyles.Preformatted,
+                Text = text,
+                Kind = NodeKinds.Paragraph
+            };
+        }
+
+        /// <summary>
+        /// A sample of text in one color on a background of another color.
+        /// </summary>
+        public static Node ColorSample(string text, string foreground, string background)
+        {
+            var node = new Node
+            {
+                Style = NodeStyles.ColorSample,
+                Text = text,
+                Kind = NodeKinds.Paragraph
+            };
+            node[NodeStyles.Foreground] = foreground;
+            node[NodeStyles.Background] = background;
+            return node;
+        }
+
         public static Node Label(string text)
         {
             return new Node
@@ -243,6 +272,7 @@ namespace QuickInfo
         public const string AsciiColumnCode = nameof(AsciiColumnCode);
         public const string AsciiColumnHex = nameof(AsciiColumnHex);
         public const string AsciiColumnChar = nameof(AsciiColumnChar);
+        public const string AsciiColumnName = nameof(AsciiColumnName);
         public const string Ascii = nameof(Ascii);
         public const string Accent = nameof(Accent);
         public const string Color = nameof(Color);
@@ -253,5 +283,11 @@ namespace QuickInfo
         public const string HorizontalList = nameof(HorizontalList);
         public const string Card = nameof(Card);
         public const string BulletList = nameof(BulletList);
+        public const string Preformatted = nameof(Preformatted);
+        public const string ColorSample = nameof(ColorSample);
+
+        // the annotations of a ColorSample node: CSS colors
+        public const string Foreground = nameof(Foreground);
+        public const string Background = nameof(Background);
     }
 }

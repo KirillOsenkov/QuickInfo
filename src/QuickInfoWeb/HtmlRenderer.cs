@@ -310,6 +310,18 @@ namespace QuickInfo
             {
                 return "answerBlock";
             }
+            else if (node.Style == NodeStyles.Preformatted)
+            {
+                return "fixed preformatted";
+            }
+            else if (node.Style == NodeStyles.ColorSample)
+            {
+                return "colorSample";
+            }
+            else if (node.Style == NodeStyles.AsciiColumnName)
+            {
+                return "asciiName";
+            }
 
             return null;
         }
@@ -348,6 +360,10 @@ namespace QuickInfo
             {
                 return "font-size:larger";
             }
+            else if (node.Style == NodeStyles.ColorSample)
+            {
+                return $"color:{node[NodeStyles.Foreground]};background:{node[NodeStyles.Background]}";
+            }
 
             return null;
         }
@@ -372,7 +388,9 @@ namespace QuickInfo
 
         private void WriteHtml(string html)
         {
-            writer.Write(html.Replace("\n", "<br/>"));
+            // A carriage return that is left in the text is displayed as a second line break
+            // in text whose line breaks are displayed as they are.
+            writer.Write(html.Replace("\r\n", "\n").Replace("\r", "\n").Replace("\n", "<br/>"));
         }
 
         public void WriteLine(string text = null)

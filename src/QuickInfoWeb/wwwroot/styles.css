@@ -95,6 +95,27 @@ a {
     font-family: Consolas, 'Lucida Console', 'Times New Roman', Times, serif;
 }
 
+/* text whose spaces and line breaks are displayed as they are, such as indented JSON */
+.preformatted {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* text in one color on a background of another color */
+.colorSample {
+    display: inline-block;
+    padding: 12px 24px;
+    margin: 8px 0px;
+    border: 1px solid lightgray;
+    font-size: x-large;
+}
+
+/* the abbreviation of a character of the ASCII table that has no visible form */
+.asciiName {
+    color: gray;
+    font-size: 9pt;
+}
+
 .answersList {
 }
 

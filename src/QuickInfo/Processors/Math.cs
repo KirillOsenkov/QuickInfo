@@ -1,5 +1,7 @@
 using System;
 using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
 using GuiLabs.MathParser;
 using static QuickInfo.NodeFactory;
 
@@ -54,6 +56,9 @@ namespace QuickInfo
             {
                 return HelpTable(
                     ("(2 + 3) * 4", ""),
+                    ("2^64 + 1", "Integers of any size"),
+                    ("1 << 20", "Shift"),
+                    ("20!", "Factorial"),
                     ("cos(pi / 4)", ""),
                     ("rnd", "Random number [0; 1)"),
                     ("Random(50, 100)", "Random number [50; 100)"));
@@ -73,8 +78,60 @@ namespace QuickInfo
             }
         }
 
+        // a date such as 2026-12-25, which is not the subtraction 2026 - 12 - 25
+        private static readonly Regex isoDate = new Regex(@"(?<!\d)\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?!\d)", RegexOptions.Compiled);
+
+        // The longest exact result with a decimal point that is displayed. 1/2^60 has 60 decimals,
+        // and the 17 digits of a double are enough for it.
+        private const int MaxExactDecimals = 30;
+
+        /// <summary>
+        /// Returns the result of an expression of numbers and operators without rounding:
+        /// 2^64 is 18446744073709551616, and 0.1 + 0.2 is 0.3. Returns null for any other text,
+        /// and for a result that has no finite decimal text, such as 1/3.
+        /// </summary>
+        public static string EvaluateExact(string input)
+        {
+            if (!ExactExpression.TryEvaluate(input, out var exact))
+            {
+                return null;
+            }
+
+            // A number alone is not calculated, except for 1e3, which is displayed as 1000.
+            if (!exact.HasOperator && !exact.HasExponentNumber)
+            {
+                return null;
+            }
+
+            return exact.Value.ToDecimalString(MaxExactDecimals);
+        }
+
         private static object Evaluate(Query query)
         {
+            if (isoDate.IsMatch(query.OriginalInputTrim))
+            {
+                return null;
+            }
+
+            var input = query.OriginalInputTrim;
+            var exactText = EvaluateExact(input);
+            if (exactText != null)
+            {
+                if (exactText == input)
+                {
+                    return null;
+                }
+
+                return FixedParagraph(exactText);
+            }
+
+            // An integer alone is not a calculation. A double has 17 digits at most,
+            // and a longer integer would be displayed as another number.
+            if (input.Length > 0 && input.All(c => c >= '0' && c <= '9'))
+            {
+                return null;
+            }
+
             var compiler = new Compiler();
             var result = compiler.CompileExpression(query.OriginalInput);
             if (result.IsSuccess)

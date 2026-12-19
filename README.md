@@ -23,23 +23,53 @@ All the answers on http://quickinfo.io are instant as-you-type results, no need 
    1. Weight: pounds to kg and vice versa (`190 pounds`, `200lb`, `43 kg in lb`)
    1. Temperature: fahrenheit/celsius (`75f`, `75 f`, `75 fahrenheit`, `23c`, `23 c`, `23 c to f`)
    1. Distance: `12 miles`, `100 miles in km`
-   1. Speed
-   1. Volume
+   1. Speed: `60 mph`, `10 km/s in mph`
+   1. Volume: `5 gallons in m3`, `3 tsp in tbsp`, `100 ml in oz`
    1. Area: `1670 sq.ft`
    1. Fuel efficiency (`29mpg`)
-1. Hex/decimal (just type a number)
-1. Ascii table `ascii`
+1. Currency: `150 EUR in USD`, `AED 952 in USD`, `100 rupees in dollars`
+1. Hex/decimal/binary (just type a number): `79`, `0x42a`, `0b101010`
+1. Ascii table `ascii`, a control code by its number, abbreviation or escape sequence: `13`, `CR`, `\r`
 1. List of colors: `color`, `colors`
-1. Color conversions - convert an RGB triplet to Hex color or hex color to RGB (`23 145 175`, `#eeaaf0`)
-1. Factor an integer `2520`
-1. Generate a random Guid `guid`
+1. Color conversions - convert an RGB triplet to Hex color or hex color to RGB (`23 145 175`, `#eeaaf0`); HSL, HSV, CMYK and OKLCH are displayed for every color and are read as well: `hsl(210, 50%, 40%)`, `oklch(0.6 0.15 250)`
+1. Contrast ratio of two colors and the WCAG levels that it meets: `#fff on #777`, `white on navy`
+1. Factor an integer below 2^64: `2520`, `1000000007`
+1. Generate a random Guid `guid`; paste a Guid to see its version, its time and its other formats
+1. Random passwords: `password`, `password 32` (the web page generates them in the browser and does not send the query)
 1. My IP address `ip`
-1. Math/arithmetic expressions `(24 * 365) * 4 - 1`, `22/7 - pi`, `rnd`, `Random(100)`
+1. Math/arithmetic expressions `(24 * 365) * 4 - 1`, `22/7 - pi`, `rnd`, `Random(100)`. Expressions of numbers are calculated without rounding: `2^64`, `1 << 20`, `20!`, `0.1 + 0.2`
+1. Fractions in Unicode characters: `2/16` is ²⁄₁₆ and ⅛, `0.125` is ⅛
+1. Percentages: `15% of 80`, `20 is what % of 50`, `80 + 15%`, `% change from 50 to 60`
 1. Quick sum/average/product of a list of numbers, sort a list (separated by space or comma) `3 7 21 3 3 2 11`
-1. Unicode: type a codepoint to see what char it is: `U+2021` `\u3333`
+1. Dates: `utc`, `unix time`, `1700000000`, `2024-03-01 10:00 +02:00`, `days until 2030-01-01`, `2024-03-01 to 2024-12-25`, `today + 90 days`
+1. Unicode: type a codepoint to see what char it is: `U+2021` `\u3333`; type a word of a character name: `cherries`; paste an emoji to see its code points
+1. Text in Unicode styles: `fancy Quick Info`, `zalgo Quick Info`
+1. Text faces: `shrug`, `disapproval`, `table flip`; all of them: `smile`
 1. Url decode: `2%20%2B%203` shows the original string (fun exercise: `2%2525252520%252525252B%25252525205`)
+1. Base64: `base64 Hello`, `SGVsbG8=`; a JSON Web Token is decoded when it is pasted
+1. HTML entities: `&quot;`, `html entities`
+1. Hashes of a text: `md5 hello`, `sha256 hello`, `crc32 hello`, `hash hello`
+1. Networks in CIDR notation: `192.168.1.0/24`, `2001:db8::/32`
+1. NATO phonetic alphabet: `nato quick`
+1. Windows error codes by number or by name: `0x80004005`, `E_FAIL`, `ERROR_ACCESS_DENIED`
 
 Type `?` for help.
+
+## Search engine of the browser
+
+The site has an [OpenSearch](https://developer.mozilla.org/en-US/docs/Web/XML/Guides/OpenSearch) description, so a browser can add it as a search engine. The address of a query is `http://quickinfo.io/?q=query`.
+
+## Web API
+
+`http://quickinfo.io/api/answers?query=255` returns the answers as the HTML that the page displays. Add `&format=text` for plain text or `&format=json` for JSON (the `Accept` header `text/plain` or `application/json` does the same):
+
+```
+> curl "http://quickinfo.io/api/answers?query=guid&format=text"
+7f0c9d0e-4a53-4c8e-9a51-0f3a1c7c1d2b
+7F0C9D0E-4A53-4C8E-9A51-0F3A1C7C1D2B
+```
+
+The JSON has the name of each processor that has an answer, the answer as text and the answer as a tree of nodes. Several queries are separated by `|`, and the JSON is then an array with one object for each query.
 
 ## Historical information
 
@@ -57,7 +87,7 @@ https://github.com/KirillOsenkov/QuickInfo/blob/6b5b0ace7e43e1b281a30f0dcf20af3e
 The result objects returned from the API are an abstract object model:
 https://github.com/KirillOsenkov/QuickInfo/blob/master/src/QuickInfo/Dom/Node.cs
 
-Basically Node has a set of attributes (name/value pairs) and an optional List of child nodes. HtmlRenderer in QuickInfoWeb project then renders Html responses by visiting the Node tree of the results. ConsoleRenderer in the Info.exe console app visits the Node tree and just prints it to the console.
+Basically Node has a set of attributes (name/value pairs) and an optional List of child nodes. HtmlRenderer in QuickInfoWeb project then renders Html responses by visiting the Node tree of the results. TextRenderer in QuickInfo.dll visits the Node tree and returns plain text, which the Info.exe console app prints to the console and the web API returns for `format=text`.
 
 ## Contributing
 

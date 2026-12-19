@@ -75,6 +75,7 @@ namespace QuickInfo
             ["delta"] = @"Δ",
             ["depressed"] = @"(︶︹︶)",
             ["derp"] = @"☉ ‿ ⚆",
+            ["disapproval"] = @"ಠ_ಠ",
             ["diamond"] = @"♦",
             ["dog"] = @"(◕ᴥ◕ʋ)",
             ["dollar"] = @"$",
@@ -258,7 +259,8 @@ namespace QuickInfo
             ["swag"] = @"(̿▀̿‿ ̿▀̿ ̿)",
             ["sword"] = @"o()xxxx[{::::::::::::::::::>",
             ["tabledown"] = @"┬─┬ ノ( ゜-゜ノ)",
-            ["tableflip"] = @"(ノ ゜Д゜)ノ ︵ ┻━┻",
+            ["tableflip"] = @"(╯°□°）╯︵ ┻━┻",
+            ["tableflip2"] = @"(ノ ゜Д゜)ノ ︵ ┻━┻",
             ["tau"] = @"τ",
             ["tears"] = @"(ಥ﹏ಥ)",
             ["terrorist"] = @"୧༼ಠ益ಠ༽︻╦╤─",
@@ -318,7 +320,39 @@ namespace QuickInfo
                 return Text(emoticons[input]);
             }
 
+            // "table flip" and "table-flip" are the name "tableflip", and "donotwant" is the name "do not want".
+            var name = RemoveSeparators(input);
+            if (name.Length > 2 && namesWithoutSeparators.Value.TryGetValue(name, out var emoticon))
+            {
+                return Text(emoticon);
+            }
+
             return null;
+        }
+
+        private readonly Lazy<Dictionary<string, string>> namesWithoutSeparators;
+
+        public Emoticons()
+        {
+            namesWithoutSeparators = new Lazy<Dictionary<string, string>>(() =>
+            {
+                var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var kvp in emoticons)
+                {
+                    var name = RemoveSeparators(kvp.Key);
+                    if (name.Length > 2 && !result.ContainsKey(name))
+                    {
+                        result.Add(name, kvp.Value);
+                    }
+                }
+
+                return result;
+            });
+        }
+
+        private static string RemoveSeparators(string name)
+        {
+            return name.Replace(" ", "").Replace("-", "").Replace("_", "");
         }
 
         private object RenderAll()

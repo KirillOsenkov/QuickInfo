@@ -68,6 +68,14 @@ function searchFromCurrentUrl() {
 
 function getQueryFromUrl() {
     var query = document.location.search.slice(1);
+
+    // The address that a browser opens for a query typed in its address bar is /?q=query
+    // (see OpenSearch.cs), with each space of the query written as "+". An address that
+    // the page itself writes has no "=": encodeQuery writes it as %3D.
+    if (query.slice(0, 2) === "q=") {
+        query = query.slice(2).replace(/\+/g, " ");
+    }
+
     try {
         return decodeURIComponent(query);
     } catch (err) {
@@ -211,6 +219,12 @@ function search(query) {
         return;
     }
 
+    var localResult = getLocalResult(query);
+    if (localResult) {
+        showResult(++lastRequestId, query, localResult);
+        return;
+    }
+
     var url = "api/answers/?query=" + encodeQuery(query);
     var id = ++lastRequestId;
     var request = { query: query, controller: new AbortController() };
@@ -287,6 +301,95 @@ function onRequestFailed(id, query, error) {
     // fetch reports a failed connection as a TypeError
     var message = error instanceof TypeError ? "The server cannot be reached." : error.message;
     showResult(id, query, getNoteHtml(message));
+}
+
+// Returns the HTML of the result of a query that the page answers itself, or null for a
+// query that is sent to the server. Passwords are generated here, so that a password is
+// not sent over the network. Password.cs answers the same queries for the API.
+function getLocalResult(query) {
+    var match = /^(?:password|passwd|pwd|random password)(?:\s+(\d{1,3}))?$/i.exec(query.trim());
+    if (!match || !window.crypto || !crypto.getRandomValues) {
+        return null;
+    }
+
+    var length = match[1] ? Number(match[1]) : 20;
+    if (length < 4 || length > 128) {
+        return null;
+    }
+
+    var lower = "abcdefghijklmnopqrstuvwxyz";
+    var upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    var digits = "0123456789";
+    var symbols = "!@#$%^&*-_=+?";
+
+    var rows = [
+        ["Letters, digits and symbols:", generatePassword(length, [lower, upper, digits, symbols])],
+        ["Letters and digits:", generatePassword(length, [lower, upper, digits])],
+        ["Lower-case letters and digits:", generatePassword(length, [lower, digits])]
+    ];
+
+    var list = document.createElement("div");
+    list.className = "answersList";
+
+    var table = document.createElement("table");
+    rows.forEach(function (row) {
+        var tr = table.insertRow();
+        var label = tr.insertCell();
+        label.className = "gray";
+        label.textContent = row[0];
+        var value = tr.insertCell();
+        value.className = "fixed";
+        value.style.fontSize = "larger";
+        value.textContent = row[1];
+    });
+    list.appendChild(table);
+
+    var note = document.createElement("div");
+    note.className = "gray";
+    note.style.marginTop = "10px";
+    note.textContent = "Generated in this browser. The passwords are not sent to the server.";
+    list.appendChild(note);
+
+    return list.outerHTML;
+}
+
+// a random text of characters from the given sets, with at least one character of each set
+function generatePassword(length, characterSets) {
+    var all = characterSets.join("");
+    while (true) {
+        var password = "";
+        for (var i = 0; i < length; i++) {
+            password += all.charAt(getRandomNumber(all.length));
+        }
+
+        var hasEachSet = characterSets.every(function (set) {
+            for (var j = 0; j < password.length; j++) {
+                if (set.indexOf(password.charAt(j)) !== -1) {
+                    return true;
+                }
+            }
+
+            return false;
+        });
+
+        if (hasEachSet) {
+            return password;
+        }
+    }
+}
+
+// A random number from 0 to count - 1, each with the same probability. A random 32-bit
+// number modulo count favours the low remainders, so the numbers above the largest
+// multiple of count are not used.
+function getRandomNumber(count) {
+    var limit = 4294967296 - 4294967296 % count;
+    var values = new Uint32Array(1);
+    while (true) {
+        crypto.getRandomValues(values);
+        if (values[0] < limit) {
+            return values[0] % count;
+        }
+    }
 }
 
 function getNoteHtml(text) {

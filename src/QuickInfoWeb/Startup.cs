@@ -1,6 +1,7 @@
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -45,6 +46,25 @@ namespace QuickInfo
             app.UseEndpoints(endpoints =>
             {
                 endpoints.MapControllers();
+
+                // The description that lets a browser add the site as a search engine. It has the
+                // address of the site, which is the address of the request: the site answers at
+                // several addresses.
+                endpoints.MapGet(OpenSearch.Path, async context =>
+                {
+                    var request = context.Request;
+
+                    // a proxy in front of the server passes the scheme of the original request in this header
+                    var scheme = request.Headers["X-Forwarded-Proto"].ToString();
+                    if (scheme != "http" && scheme != "https")
+                    {
+                        scheme = request.Scheme;
+                    }
+
+                    context.Response.ContentType = OpenSearch.ContentType;
+                    context.Response.Headers.CacheControl = "no-cache";
+                    await context.Response.WriteAsync(OpenSearch.GetDescription(scheme, request.Host.Value));
+                });
             });
 
             // The engine is created and one query is answered while the server starts.

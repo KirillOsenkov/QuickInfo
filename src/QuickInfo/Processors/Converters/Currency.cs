@@ -102,17 +102,84 @@ namespace QuickInfo
                 return rate;
             }
 
+            // "rupees" and "rupee" are the Indian rupee, although other currencies have the word in their names.
+            if (commonNames.TryGetValue(currency, out var code) && Rates.TryGetValue(code, out rate))
+            {
+                return rate;
+            }
+
+            rate = FindByWordOfName(currency);
+
+            // the plural: "kronor" is not found, "rands" is
+            if (rate == null && currency.Length >= 4 && currency.EndsWith("s", StringComparison.OrdinalIgnoreCase))
+            {
+                rate = FindByWordOfName(currency.Substring(0, currency.Length - 1));
+            }
+
+            return rate;
+        }
+
+        private ExchangeRate FindByWordOfName(string currency)
+        {
             // A part of a word is not a match: "km" is not "KMF", and "ron" is not "Danish Krone".
-            rate = Rates.Values.FirstOrDefault(r =>
+            return Rates.Values.FirstOrDefault(r =>
                 r != null &&
                 (string.Equals(r.code, currency, StringComparison.OrdinalIgnoreCase) ||
                  (currency.Length >= 3 &&
                   r.name != null &&
                   r.name.Split(wordSeparators, StringSplitOptions.RemoveEmptyEntries)
                       .Any(word => string.Equals(word, currency, StringComparison.OrdinalIgnoreCase)))));
-
-            return rate;
         }
+
+        /// <summary>
+        /// Returns the code of the currency that a common name stands for ("dollars" is USD),
+        /// or null if the text is not one of these names.
+        /// </summary>
+        public static string GetCodeOfCommonName(string name)
+        {
+            commonNames.TryGetValue(name, out var code);
+            return code;
+        }
+
+        // A name that several currencies share stands for the most traded one of them.
+        private static readonly Dictionary<string, string> commonNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["dollar"] = "USD",
+            ["dollars"] = "USD",
+            ["bucks"] = "USD",
+            ["euro"] = "EUR",
+            ["euros"] = "EUR",
+            ["pound"] = "GBP",
+            ["pounds"] = "GBP",
+            ["sterling"] = "GBP",
+            ["yen"] = "JPY",
+            ["yuan"] = "CNY",
+            ["renminbi"] = "CNY",
+            ["rupee"] = "INR",
+            ["rupees"] = "INR",
+            ["ruble"] = "RUB",
+            ["rubles"] = "RUB",
+            ["rouble"] = "RUB",
+            ["roubles"] = "RUB",
+            ["franc"] = "CHF",
+            ["francs"] = "CHF",
+            ["peso"] = "MXN",
+            ["pesos"] = "MXN",
+            ["won"] = "KRW",
+            ["dirham"] = "AED",
+            ["dirhams"] = "AED",
+            ["shekel"] = "ILS",
+            ["shekels"] = "ILS",
+            ["real"] = "BRL",
+            ["reais"] = "BRL",
+            ["rand"] = "ZAR",
+            ["lira"] = "TRY",
+            ["zloty"] = "PLN",
+            ["hryvnia"] = "UAH",
+            ["baht"] = "THB",
+            ["krona"] = "SEK",
+            ["kronor"] = "SEK",
+        };
 
         public Dictionary<string, ExchangeRate> Rates { get; private set; } = new Dictionary<string, ExchangeRate>(StringComparer.OrdinalIgnoreCase);
     }
@@ -141,38 +208,92 @@ namespace QuickInfo
                         SectionHeader("Currency converter"),
                         HelpTable
                         (
-                            ("150 EUR in USD", "")
+                            ("150 EUR in USD", ""),
+                            ("100 rupees in dollars", "")
                         )
                     }
                 };
             }
 
-            var list = query.OriginalInputTrim.SplitIntoWords();
-
-            if (list != null && list.Count == 4)
+            // The rates are downloaded only if the query has the form of a currency conversion.
+            if (TryParse(query.OriginalInputTrim, out double value, out string from, out string to))
             {
-                var culture = CultureInfo.InvariantCulture;
-                if (!double.TryParse(list[0], NumberStyles.Float | NumberStyles.AllowThousands, culture, out double firstNumber))
-                {
-                    return null;
-                }
-
-                var keyword = list[2];
-
-                if (string.Equals(keyword, "in", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(keyword, "to", StringComparison.OrdinalIgnoreCase))
-                {
-                    string unit = list[1];
-                    string tounit = list[3];
-                    var result = Convert(unit, tounit, firstNumber);
-                    if (result != 0.0)
-                    {
-                        return FixedParagraph($"{firstNumber.ToString(culture)} {unit} = {result.ToString("n2", culture)} {tounit}");
-                    }
-                }
+                return GetResult(ExchangeRates.Instance, value, from, to);
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// Reads "952 AED in USD", "AED 952 in USD" or "100 rupees to dollars". Returns true for any
+        /// two words of three or more letters, whether they are currencies or not: "30 ounces to grams".
+        /// </summary>
+        public static bool TryParse(string input, out double value, out string from, out string to)
+        {
+            value = 0;
+            from = null;
+            to = null;
+
+            var list = input.SplitIntoWords();
+            if (list.Count != 4)
+            {
+                return false;
+            }
+
+            var culture = CultureInfo.InvariantCulture;
+            var numberStyles = NumberStyles.Float | NumberStyles.AllowThousands;
+
+            // the number is before the currency or after it
+            from = list[1];
+            if (!double.TryParse(list[0], numberStyles, culture, out value))
+            {
+                from = list[0];
+                if (!double.TryParse(list[1], numberStyles, culture, out value))
+                {
+                    return false;
+                }
+            }
+
+            var keyword = list[2];
+            if (!string.Equals(keyword, "in", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(keyword, "to", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            to = list[3];
+            return CanBeCurrency(from) && CanBeCurrency(to);
+        }
+
+        public static object GetResult(ExchangeRates rates, double value, string from, string to)
+        {
+            var result = Convert(rates, from, to, value);
+            if (result == 0.0)
+            {
+                return null;
+            }
+
+            var culture = CultureInfo.InvariantCulture;
+            return FixedParagraph($"{value.ToString(culture)} {GetCode(rates, from)} = {result.ToString("n2", culture)} {GetCode(rates, to)}");
+        }
+
+        /// <summary>
+        /// Returns the code of a currency that is given by its code or by its name: "EUR" for "euro".
+        /// </summary>
+        private static string GetCode(ExchangeRates rates, string currency)
+        {
+            if (IsPrimary(currency))
+            {
+                return PrimaryRate;
+            }
+
+            return rates.Get(currency)?.code ?? currency;
+        }
+
+        private static bool IsPrimary(string currency)
+        {
+            return string.Equals(currency, PrimaryRate, StringComparison.OrdinalIgnoreCase) ||
+                ExchangeRates.GetCodeOfCommonName(currency) == PrimaryRate;
         }
 
         /// <summary>
@@ -222,7 +343,7 @@ namespace QuickInfo
 
         private static double GetRateToPrimary(ExchangeRates rates, string from)
         {
-            if (string.Equals(from, PrimaryRate, StringComparison.OrdinalIgnoreCase))
+            if (IsPrimary(from))
             {
                 return 1.0;
             }
@@ -239,7 +360,7 @@ namespace QuickInfo
 
         private static double GetRateFromPrimary(ExchangeRates rates, string to)
         {
-            if (string.Equals(to, PrimaryRate, StringComparison.OrdinalIgnoreCase))
+            if (IsPrimary(to))
             {
                 return 1.0;
             }

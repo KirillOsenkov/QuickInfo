@@ -15,7 +15,8 @@ namespace QuickInfo
                 return HelpTable
                 (
                     ("0x42a", ""),
-                    ("79", "Convert decimal to hex")
+                    ("79", "Convert decimal to hex"),
+                    ("0b101010", "Binary number")
                 );
             }
 
@@ -95,6 +96,11 @@ namespace QuickInfo
                         yield return FixedParagraph($"0x{positiveHex} = {positive.ToString(culture)}");
                     }
                 }
+            }
+            else if (value.Kind == IntegerKind.Binary)
+            {
+                yield return FixedParagraph($"0b{value.OriginalText.Substring(2)} = {bigInteger.ToString(culture)}");
+                yield return FixedParagraph($"{bigInteger.ToString(culture)} = 0x{bigInteger.ToHex()}");
             }
             else
             {

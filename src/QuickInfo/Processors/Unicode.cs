@@ -36,7 +36,11 @@ namespace QuickInfo
             }
 
             var input = query.OriginalInput;
-            if (string.Equals(input, "color", StringComparison.OrdinalIgnoreCase))
+
+            // These queries have an answer of another processor, and they are also the start of a
+            // word of a character name: "guid" would display U+1F9AE GUIDE DOG below the new GUID.
+            if (string.Equals(input.Trim(), "color", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(input.Trim(), "guid", StringComparison.OrdinalIgnoreCase))
             {
                 return null;
             }
@@ -55,6 +59,16 @@ namespace QuickInfo
             if (string.IsNullOrWhiteSpace(input))
             {
                 return null;
+            }
+
+            // An emoji of several code points, or another short text of symbols:
+            // the text itself, and each of its code points.
+            var symbols = input.Trim();
+            if (IsSymbolSequence(symbols))
+            {
+                var sample = Answer(symbols);
+                sample.Style = NodeStyles.CharSample;
+                return new List<object> { sample, GetResult(symbols) };
             }
 
             if (string.Equals(input, "Unicode", StringComparison.OrdinalIgnoreCase))
@@ -120,13 +134,14 @@ namespace QuickInfo
                                                     block.Name == "Low Surrogates" ||
                                                     block.Name == "High Private Use Surrogates";
 
-            // An exact match has the highest precedence, followed by a prefix match, followed by any substring match.
-            // E.g. "Musical" and "Musical Symbols" inputs result in "Musical Symbols" block, rather than in
-            // "Byzantine Musical Symbols", and "Supple" input results in "Supplemental Arrows-A" block rather than
-            // "Latin-1 Supplement". All matches are case-insensitive.
+            // A block whose name is the input or starts with it has the highest precedence: "Musical" and
+            // "Musical Symbols" result in the "Musical Symbols" block rather than in "Byzantine Musical Symbols",
+            // and "Supple" results in "Supplemental Arrows-A" rather than in "Latin-1 Supplement".
+            // Characters whose names have the words of the input are next: "eta" results in the Greek
+            // letters and not in the "Tibetan" block, which only has these letters inside its name.
+            // A block that has the input anywhere in its name is last. All matches are case-insensitive.
             var match = blocks.Where(b => !IsSurrogate(b) && b.Name.Equals(input, OrdinalIgnoreCase)).Concat(
-                        blocks.Where(b => !IsSurrogate(b) && b.Name.StartsWith(input, OrdinalIgnoreCase))).Concat(
-                        blocks.Where(b => !IsSurrogate(b) && b.Name.IndexOf(input, OrdinalIgnoreCase) != -1))
+                        blocks.Where(b => !IsSurrogate(b) && b.Name.StartsWith(input, OrdinalIgnoreCase)))
                 .FirstOrDefault();
 
             if (match.Name != null) // `default(UnicodeBlock).Name` returns `null`
@@ -134,12 +149,18 @@ namespace QuickInfo
                 return ListBlock(match);
             }
 
-            var positions = SortedSearch.FindItems(index, input.SplitIntoWords(), t => t.Item1, t => t.Item2);
+            var words = input.SplitIntoWords();
+            var positions = SortedSearch.FindItems(index, words, t => t.Item1, t => t.Item2);
             if (positions.Any())
             {
                 bool useCard = positions.Count() > 1;
+                var upperCaseWords = words.Select(w => w.ToUpperInvariant()).ToArray();
+
+                // Names that have each word of the input as a whole word are first,
+                // then the names that have words that start with the words of the input.
                 var characters = positions
-                    .OrderBy(i => i)
+                    .OrderBy(i => HasWholeWords(descriptions[i], upperCaseWords) ? 0 : 1)
+                    .ThenBy(i => i)
                     .Take(MaxSymbolsToReturn)
                     .Select(i => GetResult(i, useCard))
                     .ToArray();
@@ -147,7 +168,93 @@ namespace QuickInfo
                 return HorizontalList(characters);
             }
 
+            match = blocks.Where(b => !IsSurrogate(b) && b.Name.IndexOf(input, OrdinalIgnoreCase) != -1).FirstOrDefault();
+            if (match.Name != null)
+            {
+                return ListBlock(match);
+            }
+
             return null;
+        }
+
+        /// <summary>
+        /// True if each of the words is a whole word of the name. The name and the words are in upper case.
+        /// </summary>
+        private static bool HasWholeWords(string name, string[] words)
+        {
+            foreach (var word in words)
+            {
+                if (!HasWholeWord(name, word))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool HasWholeWord(string name, string word)
+        {
+            int start = name.IndexOf(word, Ordinal);
+            while (start != -1)
+            {
+                int end = start + word.Length;
+                if ((start == 0 || name[start - 1] == ' ') && (end == name.Length || name[end] == ' '))
+                {
+                    return true;
+                }
+
+                start = name.IndexOf(word, start + 1, Ordinal);
+            }
+
+            return false;
+        }
+
+        // The longest text of symbols whose characters are listed.
+        private const int MaxSequenceLength = 16;
+
+        /// <summary>
+        /// True for a text of two or more symbols, such as an emoji that is a sequence of
+        /// several code points (a person, a skin tone, a zero width joiner, a gender sign).
+        /// False for a text with a letter, a digit, a space or an ASCII character.
+        /// </summary>
+        private static bool IsSymbolSequence(string text)
+        {
+            if (text.Length < 2 || text.Length > MaxSequenceLength * 2)
+            {
+                return false;
+            }
+
+            var codePoints = text.EnumerateCodePoints();
+            if (codePoints.Length < 2 || codePoints.Length > MaxSequenceLength)
+            {
+                return false;
+            }
+
+            foreach (var codePoint in codePoints)
+            {
+                if (codePoint < 0x80)
+                {
+                    return false;
+                }
+
+                switch (UnicodeDatabase.GetCategory(codePoint))
+                {
+                    case UnicodeCategory.UppercaseLetter:
+                    case UnicodeCategory.LowercaseLetter:
+                    case UnicodeCategory.TitlecaseLetter:
+                    case UnicodeCategory.ModifierLetter:
+                    case UnicodeCategory.OtherLetter:
+                    case UnicodeCategory.DecimalDigitNumber:
+                    case UnicodeCategory.SpaceSeparator:
+                    case UnicodeCategory.LineSeparator:
+                    case UnicodeCategory.ParagraphSeparator:
+                    case UnicodeCategory.Control:
+                        return false;
+                }
+            }
+
+            return true;
         }
 
         private object ListBlock(UnicodeBlock block)
@@ -160,21 +267,53 @@ namespace QuickInfo
         {
             // naive linear lookup is about 70-80 ms
             // TODO: optimize this?
-            List<object> resultCards = new List<object>();
-            int hitcount = 0;
+            var upperCaseInput = input.Trim().ToUpperInvariant();
+            if (upperCaseInput.Length == 0)
+            {
+                return null;
+            }
+
+            var upperCaseWords = upperCaseInput.SplitIntoWords().ToArray();
+
+            // The names that have the words of the input as whole words are first, then the names that
+            // have a word that starts with the input, then the names that have the input anywhere.
+            var hits = new List<(int rank, int codePoint)>();
             foreach (var d in descriptions)
             {
-                if (hitcount >= MaxSymbolsToReturn)
+                int position = d.Value.IndexOf(upperCaseInput, Ordinal);
+                if (position == -1)
                 {
-                    return RenderResultCards(resultCards);
+                    continue;
                 }
 
-                if (d.Value.IndexOf(input, StringComparison.OrdinalIgnoreCase) > -1)
+                int rank = 2;
+                if (HasWholeWords(d.Value, upperCaseWords))
                 {
-                    resultCards.Add(GetResult(d.Key));
-                    hitcount++;
+                    rank = 0;
                 }
+                else
+                {
+                    while (position != -1)
+                    {
+                        if (position == 0 || d.Value[position - 1] == ' ')
+                        {
+                            rank = 1;
+                            break;
+                        }
+
+                        position = d.Value.IndexOf(upperCaseInput, position + 1, Ordinal);
+                    }
+                }
+
+                hits.Add((rank, d.Key));
             }
+
+            var resultCards = hits
+                .OrderBy(h => h.rank)
+                .ThenBy(h => h.codePoint)
+                .Take(MaxSymbolsToReturn)
+                .Select(h => GetResult(h.codePoint))
+                .ToList();
 
             return RenderResultCards(resultCards);
         }
@@ -279,6 +418,12 @@ namespace QuickInfo
             if (text != null)
             {
                 pairs.Add(("UTF-8:", GetUtf8(text)));
+            }
+
+            var entityName = HtmlEntities.GetEntityName(value);
+            if (entityName != null)
+            {
+                pairs.Add(("HTML:", "&" + entityName + ";"));
             }
 
             result.Add(NameValueTable(null, right =>

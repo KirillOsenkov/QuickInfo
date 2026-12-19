@@ -36,7 +36,8 @@ namespace QuickInfo
                         SectionHeader("Speed"),
                         HelpTable
                         (
-                            ("60 mph", "")
+                            ("60 mph", ""),
+                            ("10 km/s in mph", "")
                         ),
                         SectionHeader("Time"),
                         HelpTable
@@ -46,7 +47,9 @@ namespace QuickInfo
                         SectionHeader("Volume"),
                         HelpTable
                         (
-                            ("5 gallons in m3", "")
+                            ("5 gallons in m3", ""),
+                            ("3 tsp in tbsp", ""),
+                            ("100 ml in oz", "")
                         ),
                         SectionHeader("Area"),
                         HelpTable
@@ -170,42 +173,74 @@ namespace QuickInfo
 
         private object GetResult(double value, Unit unit, Unit toUnit)
         {
-            var list = new List<object>();
+            var conversion = FindConversion(unit, toUnit);
 
-            foreach (var conversion in Units.Conversions)
+            // "oz" is the ounce of weight. With a unit of volume on the other side
+            // the fluid ounce is meant: "100 ml in oz", "8 oz in cups".
+            if (conversion == null && toUnit == Units.Ounce)
             {
-                if (conversion.From == unit && conversion.To == toUnit)
-                {
-                    var result = GetResult(value, conversion);
-                    list.Add(result);
-                }
+                conversion = FindConversion(unit, Units.FluidOunce);
             }
 
-            if (list.Count == 0)
+            if (conversion == null && unit == Units.Ounce)
             {
-                // no direct conversion, try 2-step chain: find a conversion from the unit
-                // and a conversion to the target unit that have a unit in common.
-                // A unit can have several conversions (fl.oz to liters and to ml),
-                // so every pair is examined.
-                var composite =
-                    (from first in Units.Conversions
-                     where first.From == unit
-                     from second in Units.Conversions
-                     where second.To == toUnit && first.To == second.From
-                     select new Conversion(first.From, second.To, v => second.Converter(first.Converter(v)))).FirstOrDefault();
-
-                if (composite != null)
-                {
-                    list.Add(GetResult(value, composite));
-                }
+                conversion = FindConversion(Units.FluidOunce, toUnit);
             }
 
-            if (list.Count == 0)
+            if (conversion == null)
             {
                 return null;
             }
 
-            return list;
+            return new List<object> { GetResult(value, conversion) };
+        }
+
+        /// <summary>
+        /// Returns the conversion from one unit to another, or null if the units measure different things.
+        /// When there is no direct conversion, the shortest chain of conversions is used:
+        /// teaspoons to cups are converted through milliliters.
+        /// </summary>
+        public static Conversion FindConversion(Unit from, Unit to)
+        {
+            if (from == null || to == null || from == to)
+            {
+                return null;
+            }
+
+            // breadth-first search: the chain that reaches each unit first is the shortest one
+            var chains = new Dictionary<Unit, Conversion>();
+            var queue = new Queue<Unit>();
+            queue.Enqueue(from);
+
+            while (queue.Count > 0)
+            {
+                var unit = queue.Dequeue();
+                chains.TryGetValue(unit, out var chain);
+
+                foreach (var step in Units.Conversions)
+                {
+                    if (step.From != unit || step.To == from || chains.ContainsKey(step.To))
+                    {
+                        continue;
+                    }
+
+                    var next = chain == null ? step : Combine(chain, step);
+                    if (step.To == to)
+                    {
+                        return next;
+                    }
+
+                    chains.Add(step.To, next);
+                    queue.Enqueue(step.To);
+                }
+            }
+
+            return null;
+        }
+
+        private static Conversion Combine(Conversion first, Conversion second)
+        {
+            return new Conversion(first.From, second.To, v => second.Converter(first.Converter(v)), second.Format);
         }
 
         private object GetResult(double value, Unit unit)
@@ -214,7 +249,7 @@ namespace QuickInfo
 
             foreach (var conversion in Units.Conversions)
             {
-                if (conversion.From == unit)
+                if (conversion.From == unit && conversion.IsListed)
                 {
                     var result = GetResult(value, conversion);
                     if (result != null)
@@ -238,7 +273,27 @@ namespace QuickInfo
         private object GetResult(double value, Conversion conversion)
         {
             var culture = CultureInfo.InvariantCulture;
-            return FixedParagraph($"{value.ToString(culture)} {conversion.From.ToString()} = {conversion.Converter(value).ToString(conversion.Format, culture)} {conversion.To.ToString()}");
+            var converted = conversion.Converter(value);
+            var convertedText = string.IsNullOrEmpty(conversion.Format)
+                ? FormatNumber(converted)
+                : converted.ToString(conversion.Format, culture);
+            return FixedParagraph($"{value.ToString(culture)} {conversion.From.ToString()} = {convertedText} {conversion.To.ToString()}");
+        }
+
+        /// <summary>
+        /// Writes a number with at most 14 significant digits. A double has 15 to 17, and the
+        /// last ones are not exact after a multiplication: 63 * 0.0254 is 1.6001999999999998.
+        /// </summary>
+        public static string FormatNumber(double value)
+        {
+            var culture = CultureInfo.InvariantCulture;
+            if (double.IsNaN(value) || double.IsInfinity(value))
+            {
+                return value.ToString(culture);
+            }
+
+            var rounded = double.Parse(value.ToString("G14", culture), NumberStyles.Float, culture);
+            return rounded.ToString(culture);
         }
     }
 }

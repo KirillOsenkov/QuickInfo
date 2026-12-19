@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- The letter "i" of "info", with a lightning bolt as its stem for "quick". -->
+  <!-- favicon.ico has the same picture in 16, 32 and 48 pixels. -->
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffcf3d"/>
+      <stop offset="0.22" stop-color="#ff7a3d"/>
+      <stop offset="0.45" stop-color="#ff3d8b"/>
+      <stop offset="0.68" stop-color="#b14dff"/>
+      <stop offset="0.88" stop-color="#3d7bff"/>
+      <stop offset="1" stop-color="#26d0ce"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#background)"/>
+  <g fill="#000" fill-opacity="0.22" transform="translate(0 2)">
+    <circle cx="38" cy="12.5" r="6"/>
+    <polygon points="33,22 21,42 31,42 25,59 45,35 35,35 43,22"/>
+  </g>
+  <g fill="#fff">
+    <circle cx="38" cy="12.5" r="6"/>
+    <polygon points="33,22 21,42 31,42 25,59 45,35 35,35 43,22"/>
+  </g>
+</svg>
