@@ -12,6 +12,7 @@ namespace QuickInfo
     /// <summary>
     /// The addresses of a network in CIDR notation: 192.168.1.0/24 or 2001:db8::/32.
     /// </summary>
+    [Processor("Network", Order = 10)]
     public class Cidr : IProcessor
     {
         private static readonly Regex ipv4 = new Regex(

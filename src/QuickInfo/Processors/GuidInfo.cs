@@ -9,6 +9,7 @@ namespace QuickInfo
     /// <summary>
     /// Displays the version, the variant and the other ways to write a GUID that is pasted.
     /// </summary>
+    [Processor("GUID", Order = 10)]
     public class GuidInfo : IProcessor
     {
         // 32 hex digits, with or without the four hyphens, in braces or parentheses or without them

@@ -8,6 +8,7 @@ using static QuickInfo.NodeFactory;
 
 namespace QuickInfo
 {
+    [Processor("Color", Order = 10)]
     public class Color : IProcessor
     {
         public object GetResult(Query query)

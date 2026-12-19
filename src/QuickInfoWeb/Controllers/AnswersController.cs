@@ -139,6 +139,7 @@ namespace QuickInfo.Controllers
                 ["answers"] = results.Select(r => new Dictionary<string, object>
                 {
                     ["processor"] = r.processorName,
+                    ["name"] = Engine.GetDisplayName(r.processorName),
                     ["text"] = TextRenderer.Render(r.resultNode),
                     ["result"] = NodeToJson(r.resultNode)
                 }).ToArray()
@@ -284,10 +285,17 @@ namespace QuickInfo.Controllers
 
             if (query.IsHelp)
             {
-                // The list of queries is a feature of the page (see addToHistory in scripts.js).
-                response = DivClass(response, "singleAnswerSection") +
-                    DivClass("Press Enter or click in the empty box for the list of your last queries.", "helpNote") +
-                    GetApiHint();
+                response = DivClass(response, "singleAnswerSection");
+
+                // the notes below the whole help; "? color" displays only the entries with "color"
+                if (query.HelpFilter == null)
+                {
+                    // The list of queries is a feature of the page (see addToHistory in scripts.js).
+                    response +=
+                        DivClass("Enter " + SearchLink("? color") + " for the help entries with a text.", "helpNote") +
+                        DivClass("Press Enter or click in the empty box for the list of your last queries. The Up and Down arrow keys display them one by one.", "helpNote") +
+                        GetApiHint();
+                }
             }
 
             return response;

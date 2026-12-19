@@ -3,6 +3,7 @@ using static QuickInfo.NodeFactory;
 
 namespace QuickInfo
 {
+    [Processor("URL decode", Order = 20)]
     public class UrlDecode : IProcessor
     {
         public object GetResult(Query query)

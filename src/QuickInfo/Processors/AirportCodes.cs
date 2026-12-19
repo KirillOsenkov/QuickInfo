@@ -5,6 +5,7 @@ using static QuickInfo.NodeFactory;
 
 namespace QuickInfo
 {
+    [Processor("Airport", Order = 60)]
     public class AirportCodes : IProcessor
     {
         private (string, int)[] airportsIndex;

@@ -5,6 +5,7 @@ using static QuickInfo.NodeFactory;
 
 namespace QuickInfo
 {
+    [Processor("ASCII", Order = 30)]
     public class Ascii : IProcessor
     {
         // the abbreviation, the name and the C escape sequence of the control codes 0 to 31

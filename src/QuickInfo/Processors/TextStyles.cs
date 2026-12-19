@@ -10,6 +10,7 @@ namespace QuickInfo
     /// Writes a text with the styled letters and digits of Unicode: "fancy BOSS" is 𝐁𝐎𝐒𝐒, 𝔹𝕆𝕊𝕊, ⒷⓄⓈⓈ and so on.
     /// "zalgo BOSS" adds combining marks above and below each letter.
     /// </summary>
+    [Processor("Text styles", Order = 10)]
     public class TextStyles : IProcessor
     {
         private const int MaxLength = 100;

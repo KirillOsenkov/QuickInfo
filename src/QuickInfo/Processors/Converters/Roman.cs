@@ -6,6 +6,7 @@ using static QuickInfo.NodeFactory;
 
 namespace QuickInfo
 {
+    [Processor("Roman numeral", Order = 30)]
     public class Roman : IProcessor
     {
         public object GetResult(Query query)

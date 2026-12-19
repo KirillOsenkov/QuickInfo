@@ -71,6 +71,18 @@ function onPageLoad() {
         }
     };
 
+    // The Up and Down arrow keys display the stored queries one by one, as in a command line.
+    inputBox.onkeydown = function (e) {
+        if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
+            if (stepThroughHistory(e.key === "ArrowUp" ? 1 : -1)) {
+                // without this the caret is moved to the start or to the end of the text
+                e.preventDefault();
+            }
+        }
+    };
+
+    document.addEventListener("keydown", onDemoKeyDown);
+
     inputBox.oninput = function () {
         onSearchChange();
     };
@@ -139,7 +151,8 @@ function encodeQuery(query) {
 // it is only needed to avoid the 400ms delay otherwise we could
 // just set the inputBox.value
 function searchFor(query) {
-    stopDemo();
+    pauseDemo();
+    historySteps = null;
     addToHistory(query, true);
     showQuery(query);
 }
@@ -156,7 +169,8 @@ function showQuery(query) {
 
 function onSearchChange() {
     updateInputBoxWidth();
-    stopDemo();
+    pauseDemo();
+    historySteps = null;
     clearTimeout(debounceTimer);
 
     var inputBoxText = inputBox.value;
@@ -191,61 +205,231 @@ async function onPasteClick() {
     }
 }
 
-var currentDemoTerm = 0;
+// The demo displays these queries one after another, as a slide show.
 var terms = [
     "color",
     "lightpink",
-    "lightpink|",
     "lightpink|peachpuff",
     "RGB(23,145,175)",
-    "rgb 23 145 175|rgb 0 191 255",
+    "hsl(210, 50%, 40%)",
+    "#fff on #777",
     "rnd",
     "rnd * 100",
-    "2520",
     "3 * (4 + 5)",
     "e^pi|pi^e",
+    "2^64",
+    "20!",
+    "1 << 20",
+    "0xFF00 and 0x0FF0",
+    "2/16",
+    "0.125",
+    "15% of 80",
+    "2520",
+    "1000000007",
     "0x42a",
-    "guid",
+    "0b101010",
+    "13",
     "3.2 7 11 5.5 19.7 0.4",
     "9,1,100,42,0,0,19",
-    "ascii",
-    "cake",
-    "\\U0001F352",
-    "F0 9F 8D 87",
-    "3%2B2%2F(2%2B3)",
     "167 lb",
     "30 ounces to grams",
     "75 f",
     "26.2 miles",
     "900 ft in yards",
+    "1 km + 500 m",
     "60mph",
+    "10 km/s in mph",
     "5 gallons in litres",
+    "3 tsp in tbsp",
+    "100 ml in oz",
     "1670 sq.ft",
+    "utc",
+    "1700000000",
+    "days until 2030-01-01",
+    "today + 90 days",
+    "3pm PST in CET",
+    "time in Tokyo",
+    "*/5 * * * *",
+    "format 1234.5 N2",
+    "now:yyyy-MM-dd HH:mm",
+    "guid",
+    "password",
+    "d20",
+    "pick pizza, sushi, tacos",
+    "ascii",
+    "cake",
+    "eta",
+    "\\U0001F352",
+    "F0 9F 8D 87",
+    "\uD83E\uDD26\uD83C\uDFFE\u200D\u2642\uFE0F",
+    "fancy Quick Info",
+    "nato quick",
+    "shrug",
+    "table flip",
+    "\u6211\u7684\u623F\u5B50\u5F88\u5927",
+    "ni hao",
+    "hello in chinese",
+    "3%2B2%2F(2%2B3)",
+    "base64 Hello",
+    "SGVsbG8=",
+    "&quot;",
+    "md5 hello",
+    "192.168.1.0/24",
+    "E_FAIL",
     "?"
 ];
 
+// The index of the query of the demo that is displayed, or -1 if the demo is not active.
+// While the demo is active, playing or paused, its buttons are displayed.
+var demoIndex = -1;
+var demoPlaying = false;
+
+// each query is displayed for this many milliseconds while the demo is playing
+var demoDelay = 2500;
+
 function startDemo() {
-    stopDemo();
-    currentDemoTerm = 0;
-    showQuery(terms[0]);
-    demoTimer = setTimeout(advanceDemo, 3000);
+    historySteps = null;
+    demoPlaying = true;
+    showDemoTerm(0);
 }
 
-// the demo is stopped when the user enters text, clicks a link or goes back
+function showDemoTerm(index) {
+    clearTimeout(demoTimer);
+    demoTimer = 0;
+    demoIndex = index;
+    showQuery(terms[index]);
+
+    if (demoPlaying) {
+        demoTimer = setTimeout(function () {
+            demoTimer = 0;
+            if (demoIndex < terms.length - 1) {
+                showDemoTerm(demoIndex + 1);
+            } else {
+                // the last query stays on the page
+                demoPlaying = false;
+                updateDemoBar();
+            }
+        }, demoDelay);
+    }
+
+    updateDemoBar();
+}
+
+// The demo is paused when the user enters text, clicks a link or goes back. Its buttons are still displayed.
+function pauseDemo() {
+    clearTimeout(demoTimer);
+    demoTimer = 0;
+    if (demoPlaying) {
+        demoPlaying = false;
+        updateDemoBar();
+    }
+}
+
+// the Play and Pause button
+function toggleDemo() {
+    if (demoIndex < 0) {
+        return;
+    }
+
+    if (demoPlaying) {
+        pauseDemo();
+    } else {
+        // Play after the last query starts the demo again
+        demoPlaying = true;
+        showDemoTerm(demoIndex < terms.length - 1 ? demoIndex : 0);
+    }
+}
+
+// direction is 1 for the next query and -1 for the previous one
+function stepDemo(direction) {
+    if (demoIndex < 0) {
+        return;
+    }
+
+    var index = Math.min(terms.length - 1, Math.max(0, demoIndex + direction));
+    showDemoTerm(index);
+}
+
+// The Stop button: the demo is not active anymore, and the query that is displayed stays.
 function stopDemo() {
     clearTimeout(demoTimer);
     demoTimer = 0;
+    demoIndex = -1;
+    demoPlaying = false;
+    updateDemoBar();
 }
 
-function advanceDemo() {
-    demoTimer = 0;
-
-    if (currentDemoTerm < terms.length) {
-        var term = terms[currentDemoTerm];
-        showQuery(term);
-        currentDemoTerm++;
-        demoTimer = setTimeout(advanceDemo, 2000);
+function updateDemoBar() {
+    var bar = document.getElementById("demoBar");
+    if (!bar) {
+        return;
     }
+
+    bar.hidden = demoIndex < 0;
+    if (demoIndex < 0) {
+        return;
+    }
+
+    document.getElementById("demoCounter").textContent = (demoIndex + 1) + " / " + terms.length;
+    var play = document.getElementById("demoPlay");
+    play.textContent = demoPlaying ? "\u23F8\uFE0F" : "\u25B6\uFE0F";
+    play.title = demoPlaying ? "Pause" : "Play";
+    document.getElementById("demoPrevious").disabled = demoIndex === 0;
+    document.getElementById("demoNext").disabled = demoIndex === terms.length - 1;
+}
+
+// While the demo is active: Page Down and Page Up for the next and the previous query, Escape to stop.
+function onDemoKeyDown(e) {
+    if (demoIndex < 0) {
+        return;
+    }
+
+    if (e.key === "PageDown") {
+        stepDemo(1);
+    } else if (e.key === "PageUp") {
+        stepDemo(-1);
+    } else if (e.key === "Escape") {
+        stopDemo();
+    } else {
+        return;
+    }
+
+    e.preventDefault();
+}
+
+// The stored queries that the Up and Down arrow keys step through, and the place among them.
+// The list is read when the first of the keys is pressed, so that it stays the same while
+// the keys are used. It is null after the user has entered text or clicked a link.
+var historySteps = null;
+var historyStepIndex = -1;
+
+// the text of the box before the first arrow key, which the Down key returns to
+var historyStepDraft = "";
+
+// direction is 1 for an older query and -1 for a newer one; returns false if there is no stored query
+function stepThroughHistory(direction) {
+    if (historySteps === null) {
+        historySteps = readHistory();
+        historyStepDraft = inputBox.value;
+
+        // the query in the box is the latest stored query if it was just entered
+        historyStepIndex = historySteps.length > 0 && historySteps[0] === inputBox.value.trim() ? 0 : -1;
+    }
+
+    if (historySteps.length === 0) {
+        historySteps = null;
+        return false;
+    }
+
+    var index = historyStepIndex + direction;
+    if (index >= -1 && index < historySteps.length) {
+        historyStepIndex = index;
+        pauseDemo();
+        showQuery(index === -1 ? historyStepDraft : historySteps[index]);
+        inputBox.setSelectionRange(inputBox.value.length, inputBox.value.length);
+    }
+
+    return true;
 }
 
 function search(query) {
@@ -316,7 +500,9 @@ function showResult(id, query, html) {
     historyShown = false;
     clearTimeout(historyTimer);
     historyTimer = 0;
-    if (query && !demoTimer) {
+    // a query of the demo is not a query of the user
+    var isDemoQuery = demoIndex >= 0 && query === terms[demoIndex];
+    if (query && !isDemoQuery) {
         historyTimer = setTimeout(function () {
             historyTimer = 0;
 
@@ -383,9 +569,21 @@ function addToHistory(query, isEntered) {
 }
 
 function showHistory() {
-    stopDemo();
+    pauseDemo();
     showResult(++lastRequestId, "", getHistoryHtml());
     historyShown = true;
+}
+
+function removeFromHistory(query) {
+    writeHistory(readHistory().filter(function (item) {
+        return item !== query;
+    }));
+
+    if (typedHistoryEntry === query) {
+        typedHistoryEntry = null;
+    }
+
+    historySteps = null;
 }
 
 function hideHistory() {
@@ -409,12 +607,27 @@ function getHistoryHtml() {
     var links = document.createElement("div");
     links.className = "historyList";
     list.forEach(function (query) {
+        var item = document.createElement("div");
+        item.className = "historyItem";
+
         var link = document.createElement("a");
+        link.className = "historyLink";
         link.href = "?" + encodeQuery(query);
         link.setAttribute("data-query", query);
         link.title = query;
         link.textContent = query;
-        links.appendChild(link);
+        item.appendChild(link);
+
+        // removes this query from the list
+        var remove = document.createElement("a");
+        remove.className = "historyRemove";
+        remove.href = "#";
+        remove.setAttribute("data-remove", query);
+        remove.title = "Remove from the list";
+        remove.textContent = "\u00D7";
+        item.appendChild(remove);
+
+        links.appendChild(item);
     });
     container.appendChild(links);
 
@@ -446,6 +659,13 @@ function onOutputClick(e) {
             showHistory();
         }
 
+        return;
+    }
+
+    if (link.hasAttribute("data-remove")) {
+        e.preventDefault();
+        removeFromHistory(link.getAttribute("data-remove"));
+        showHistory();
         return;
     }
 
@@ -596,7 +816,8 @@ function displayResults(data) {
 function onPopState() {
     // The query of an earlier address is displayed again. It is added to the list of
     // queries only if it stays on the page (see historyDelay), and not at once.
-    stopDemo();
+    pauseDemo();
+    historySteps = null;
     showQuery(getQueryFromUrl());
 }
 

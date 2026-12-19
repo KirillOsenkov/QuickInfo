@@ -10,6 +10,7 @@ namespace QuickInfo
     /// <summary>
     /// "&amp;quot;" is the character ", "a &amp;lt; b" is decoded, and "html entities" lists the common entities.
     /// </summary>
+    [Processor("HTML entity", Order = 20)]
     public class HtmlEntities : IProcessor
     {
         private static readonly HashSet<string> tableTriggers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)

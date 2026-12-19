@@ -2,6 +2,7 @@ using System.Collections.Generic;
 
 namespace QuickInfo
 {
+    [Processor("Win32 error", Order = 40)]
     public class Win32Error : ErrorCodeProcessorBase
     {
         protected override int HelpExampleLookupCode { get; } = 0x3;

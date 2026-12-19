@@ -8,6 +8,7 @@ using static QuickInfo.NodeFactory;
 
 namespace QuickInfo;
 
+[Processor("Chinese", Order = 10)]
 public class Chinese : IProcessor
 {
     private JiebaSegmenter segmenter;
@@ -53,7 +54,10 @@ public class Chinese : IProcessor
         if (query.IsHelp)
         {
             return HelpTable(
-                ("我的房子很大", "Chinese"));
+                ("我的房子很大", "Chinese text: the words, their pinyin and their meanings"),
+                ("ni hao", "Chinese word by its pinyin, also ni3 hao3 or nǐ hǎo"),
+                ("pinyin shi", "Characters of one syllable"),
+                ("hello in chinese", "Chinese word by its English meaning"));
         }
 
         string text = query.OriginalInputTrim;
@@ -63,55 +67,196 @@ public class Chinese : IProcessor
             return null;
         }
 
+        // Text without a Chinese character can be pinyin, or an English word to translate.
+        // The runs are null for pinyin with tone marks, which has letters that are not ASCII.
         var runs = GetChineseRuns(text);
         if (runs == null || runs.Count == 0)
         {
-            return null;
+            return text.EnumerateCodePoints().Any(codePoint => IsChinese(codePoint)) ? null : FindWords(text);
         }
 
         var words = runs.SelectMany(SplitIntoWords).ToArray();
 
         var list = new List<object>();
 
+        if (words.Length > 1)
+        {
+            // the pinyin of the whole text in one line, above the words
+            list.Add(new Node
+            {
+                Kind = NodeKinds.Paragraph,
+                Style = NodeStyles.Accent,
+                Text = string.Join(" ", words.Select(GetPinyinOfWord))
+            });
+        }
+
         foreach (var word in words)
         {
-            var entries = Dictionary.Lookup(word);
-            var details = new List<object>();
-
-            for (int i = 0; i < entries.Count; i++)
-            {
-                var entry = entries[i];
-
-                // A single word is displayed with all its entries, the most useful one first.
-                // In a text, the first entry of each word is displayed in full and its other
-                // meanings in current use in one line each. Obsolete meanings, names and
-                // references to other words are left out.
-                if (i == 0 || words.Length == 1)
-                {
-                    AddEntry(details, entry);
-                }
-                else if (entry.Kind == ChineseEntryKind.Main)
-                {
-                    AddShortEntry(details, entry);
-                }
-            }
-
-            var card = new Node
-            {
-                Text = word,
-                Style = NodeStyles.Card
-            };
-            card[NodeStyles.HeaderStyle] = "charSample";
-
-            if (details.Count > 0)
-            {
-                card.List = details;
-            }
-
-            list.Add(card);
+            // A single word is displayed with all its entries, the most useful one first.
+            // In a text, the first entry of each word is displayed in full and its other
+            // meanings in current use in one line each. Obsolete meanings, names and
+            // references to other words are left out.
+            list.Add(CreateCard(word, Dictionary.Lookup(word), showAllEntries: words.Length == 1));
         }
 
         return list;
+    }
+
+    private static Node CreateCard(string word, IReadOnlyList<ChineseEntry> entries, bool showAllEntries)
+    {
+        var details = new List<object>();
+
+        for (int i = 0; i < entries.Count; i++)
+        {
+            var entry = entries[i];
+            if (i == 0 || showAllEntries)
+            {
+                AddEntry(details, entry);
+            }
+            else if (entry.Kind == ChineseEntryKind.Main)
+            {
+                AddShortEntry(details, entry);
+            }
+        }
+
+        var card = new Node
+        {
+            Text = word,
+            Style = NodeStyles.Card
+        };
+        card[NodeStyles.HeaderStyle] = "charSample";
+
+        if (details.Count > 0)
+        {
+            card.List = details;
+        }
+
+        return card;
+    }
+
+    /// <summary>
+    /// The pinyin of the first entry of a word, with its syllables written together: "nǐhǎo".
+    /// A word that the dictionary does not have is returned as it is.
+    /// </summary>
+    private string GetPinyinOfWord(string word)
+    {
+        var entries = Dictionary.Lookup(word);
+        if (entries.Count == 0 || string.IsNullOrEmpty(entries[0].Pinyin))
+        {
+            return word;
+        }
+
+        return entries[0].Pinyin.Replace(" ", "");
+    }
+
+    // The most words that a search by pinyin or by an English meaning displays.
+    private const int MaxFoundWords = 10;
+
+    // pinyin shi, pinyin ni hao
+    private static readonly System.Text.RegularExpressions.Regex pinyinQuery = new System.Text.RegularExpressions.Regex(
+        @"^pinyin\s+(?<pinyin>.+)$",
+        System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    // hello in chinese, chinese for hello, how do you say hello in mandarin
+    private static readonly System.Text.RegularExpressions.Regex englishQuery = new System.Text.RegularExpressions.Regex(
+        @"^(?:(?:how (?:do you|to) say |what is )?(?<english>.+?) in (?:chinese|mandarin)\??|(?:chinese|mandarin)(?: word)? for (?<english>.+?))$",
+        System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Finds Chinese words for a text without Chinese characters: by pinyin ("ni hao", "ni3 hao3",
+    /// "nǐ hǎo", "pinyin shi") or by an English meaning ("hello in chinese").
+    /// </summary>
+    private object FindWords(string text)
+    {
+        if (text.Length > 60)
+        {
+            return null;
+        }
+
+        var match = englishQuery.Match(text);
+        if (match.Success)
+        {
+            var english = match.Groups["english"].Value;
+            var found = Dictionary.FindByDefinition(english);
+
+            // The words with this as their first meaning, then the words with this as one of their
+            // next three meanings, then the others. In each group the most frequent word first.
+            var words = found
+                .GroupBy(f => f.Key)
+                .Select(g => new { Word = g.Key, Place = g.Min(f => f.Value) })
+                .OrderBy(f => f.Place == 0 ? 0 : f.Place <= 3 ? 1 : f.Place < 100 ? 2 : 3)
+                .ThenByDescending(f => GetFrequency(f.Word))
+                .ThenBy(f => f.Word.Length)
+                .Take(MaxFoundWords)
+                .Select(f => f.Word)
+                .ToArray();
+
+            var key = ChineseDictionary.GetDefinitionKey(english);
+            return CreateCards(words, entry => entry.Definitions.Any(d => d.Split(';').Any(meaning => ChineseDictionary.GetDefinitionKey(meaning) == key)));
+        }
+
+        string pinyin;
+        match = pinyinQuery.Match(text);
+        if (match.Success)
+        {
+            pinyin = match.Groups["pinyin"].Value;
+        }
+        else
+        {
+            // Without the word "pinyin", text with tones is pinyin ("ni3 hao3", "nǐ hǎo"), and so are
+            // two or more syllables without tones ("ni hao"). One syllable without a tone is not:
+            // "men", "she" and "long" are English words.
+            bool hasTone = text.Any(c => c > 0x7F) || System.Text.RegularExpressions.Regex.IsMatch(text, @"[a-zA-Z:][1-5](?![0-9])");
+            bool isSyllables = text.IndexOf(' ') > 0 && text.All(c => c == ' ' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'));
+            if (!hasTone && !isSyllables)
+            {
+                return null;
+            }
+
+            if (!text.All(c => char.IsLetter(c) || c == ' ' || c == ':' || c == '\'' || (c >= '1' && c <= '5')))
+            {
+                return null;
+            }
+
+            pinyin = text;
+        }
+
+        var byPinyin = Dictionary.FindByPinyin(pinyin)
+            .OrderByDescending(GetFrequency)
+            .ThenBy(w => w.Length)
+            .Take(MaxFoundWords)
+            .ToArray();
+
+        return CreateCards(byPinyin, entry => ChineseDictionary.HasPinyin(entry, pinyin));
+    }
+
+    /// <summary>
+    /// A card for each word, with the entries of the word that were searched for before its other entries.
+    /// </summary>
+    private object CreateCards(string[] words, Func<ChineseEntry, bool> isFoundEntry)
+    {
+        if (words.Length == 0)
+        {
+            return null;
+        }
+
+        var list = new List<object>();
+        foreach (var word in words)
+        {
+            // OrderBy keeps the order of the entries that are equal in this respect
+            var entries = Dictionary.Lookup(word).OrderBy(e => isFoundEntry(e) ? 0 : 1).ToArray();
+            list.Add(CreateCard(word, entries, showAllEntries: words.Length == 1));
+        }
+
+        return list;
+    }
+
+    /// <summary>
+    /// How often a word is used, from the word list of the segmenter. 0 for a word that the list does not have.
+    /// </summary>
+    private static int GetFrequency(string word)
+    {
+        return WordDictionary.Instance.GetFreqOrDefault(word);
     }
 
     private static void AddEntry(List<object> details, ChineseEntry entry)

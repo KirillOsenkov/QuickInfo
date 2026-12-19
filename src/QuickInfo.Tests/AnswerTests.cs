@@ -6,7 +6,8 @@ using Xunit;
 
 namespace QuickInfo.Tests
 {
-    public class AnswerTests
+    // the tests of the answers that were added later are in AnswerTests.More.cs
+    public partial class AnswerTests
     {
         /// <summary>
         /// Returns the texts of the result joined with "|", or null if the processor has no result.
@@ -96,35 +97,67 @@ namespace QuickInfo.Tests
         }
 
         [Theory]
-        [InlineData("10 km/s in km/h", "10 km/s = 36000 kmh")]
+        [InlineData("10 km/s in km/h", "10 km/s = 36000 km/h")]
         [InlineData("1 mi/s in mph", "1 mi/s = 3600 mph")]
-        [InlineData("36000 km/h in km/s", "36000 kmh = 10 km/s")]
+        [InlineData("36000 km/h in km/s", "36000 km/h = 10 km/s")]
         [InlineData("10 km/s in mph", "10 km/s = 22369.362920544 mph")]
         [InlineData("10 km/s in m/s", "10 km/s = 10000 m/s")]
-        [InlineData("10 m/s", "10 m/s = 36 kmh|10 m/s = 22.369362920544 mph")]
+        [InlineData("10 m/s", "10 m/s = 36 km/h|10 m/s = 22.369362920544 mph")]
         [InlineData("3 tsp in tbsp", "3 tsp = 1 tbsp")]
-        [InlineData("2 tbsp in fl.oz", "2 tbsp = 1 fl.oz.")]
-        [InlineData("1 cup in fl.oz", "1 cup = 8 fl.oz.")]
-        [InlineData("1 pint in cups", "1 pint = 2 cup")]
-        [InlineData("1 quart in cups", "1 quart = 4 cup")]
-        [InlineData("1 gallon in quarts", "1 gallon = 4 quart")]
-        [InlineData("1 gallon in cups", "1 gallon = 16 cup")]
+        [InlineData("2 tbsp in fl.oz", "2 tbsp = 1 fl oz")]
+        [InlineData("1 cup in fl.oz", "1 cup = 8 fl oz")]
+        [InlineData("1 pint in cups", "1 pint = 2 cups")]
+        [InlineData("1 quart in cups", "1 quart = 4 cups")]
+        [InlineData("1 gallon in quarts", "1 gallon = 4 quarts")]
+        [InlineData("4 quarts in gallons", "4 quarts = 1 gallon")]
+        [InlineData("1 gallon in cups", "1 gallon = 16 cups")]
+        [InlineData("2 gallons in cups", "2 gallons = 32 cups")]
         [InlineData("1 gallon in tsp", "1 gallon = 768 tsp")]
         [InlineData("1 gallon in liters", "1 gallon = 3.785411784 l")]
         [InlineData("5 ft 3 in", "63 in = 1.6002 m")]
-        [InlineData("75 f in k", "75 f = 297.04 k")]
+        [InlineData("75 f in k", "75 °F = 297.04 K")]
+        [InlineData("75°F in c", "75 °F = 23.89 °C")]
+        [InlineData("1 mile in km", "1 mile = 1.609344 km")]
+        [InlineData("90 min in hours", "90 min = 1.5 h")]
+        [InlineData("500 g in lb", "500 g = 1.1023113109244 lb")]
+        [InlineData("14 days in weeks", "14 days = 2 weeks")]
+        [InlineData("7 days in weeks", "7 days = 1 week")]
         public void UnitConversion(string query, string expected)
         {
             Assert.Equal(expected, Get<UnitConverter>(query));
         }
 
         [Theory]
-        [InlineData("100 ml in oz", "100 ml = 3.3814022701843 fl.oz.")]
-        [InlineData("100ml in oz", "100 ml = 3.3814022701843 fl.oz.")]
-        [InlineData("1 cup in oz", "1 cup = 8 fl.oz.")]
-        [InlineData("8 oz in ml", "8 fl.oz. = 236.5882365 ml")]
-        [InlineData("8 oz in cups", "8 fl.oz. = 1 cup")]
-        [InlineData("8 oz in grams", "8 oz = 226.796185 gr")]
+        [InlineData("1 km + 500 m", "1.5 km = 1500 m")]
+        [InlineData("500 m + 1 km", "1500 m = ")]
+        [InlineData("1 km + 500 m + 20 cm", "1.5002 km = 1500.2 m")]
+        [InlineData("2 cups + 3 tbsp", "2.1875 cups = ")]
+        [InlineData("1 h + 30 min", "1.5 h = ")]
+        [InlineData("5 km + 3 km", "8 km = 8000 m")]
+        // feet and inches are added to inches, as a height is written
+        [InlineData("8'+5\"", "101 in = ")]
+        [InlineData("5 ft + 3 in", "63 in = 1.6002 m")]
+        public void SumOfValuesWithUnits(string query, string expected)
+        {
+            Assert.StartsWith(expected, Get<UnitConverter>(query));
+        }
+
+        [Theory]
+        [InlineData("1 km + 500 kg")]
+        [InlineData("1 km + 500")]
+        [InlineData("1 km + ")]
+        public void ValuesThatCannotBeAdded(string query)
+        {
+            Assert.Null(Get<UnitConverter>(query));
+        }
+
+        [Theory]
+        [InlineData("100 ml in oz", "100 ml = 3.3814022701843 fl oz")]
+        [InlineData("100ml in oz", "100 ml = 3.3814022701843 fl oz")]
+        [InlineData("1 cup in oz", "1 cup = 8 fl oz")]
+        [InlineData("8 oz in ml", "8 fl oz = 236.5882365 ml")]
+        [InlineData("8 oz in cups", "8 fl oz = 1 cup")]
+        [InlineData("8 oz in grams", "8 oz = 226.796185 g")]
         public void OunceIsFluidOunceWhenOtherUnitIsVolume(string query, string expected)
         {
             Assert.Equal(expected, Get<UnitConverter>(query));
@@ -238,8 +271,22 @@ namespace QuickInfo.Tests
         [InlineData("1 + 2 << 3", "24")]
         [InlineData("20!", "2432902008176640000")]
         [InlineData("10 % 3", "1")]
-        [InlineData("0x10 + 1", "17")]
-        [InlineData("0b101 * 2", "10")]
+        // a result of an expression with a hex or a binary number is displayed in that form as well
+        [InlineData("0x10 + 1", "17 = 0x11")]
+        [InlineData("0b101 * 2", "10 = 0b1010")]
+        [InlineData("0xFF00 & 0x0FF0", "3840 = 0xF00")]
+        [InlineData("0xFF00 and 0x0FF0", "3840 = 0xF00")]
+        [InlineData("0xF0 | 0x0F", "255 = 0xFF")]
+        [InlineData("0xF0 or 0x0F", "255 = 0xFF")]
+        [InlineData("0xFF xor 0x0F", "240 = 0xF0")]
+        [InlineData("~0", "-1")]
+        [InlineData("not 0xFF", "-256 = 0xFFFFFF00")]
+        [InlineData("12 & 10", "8")]
+        [InlineData("12 or 3", "15")]
+        [InlineData("6 xor 3", "5")]
+        [InlineData("1 | 2 & 3", "3")]
+        [InlineData("1 << 4 | 1", "17")]
+        [InlineData("0b1100 and 0b1010", "8 = 0b1000")]
         [InlineData("0.1 + 0.2", "0.3")]
         [InlineData("1/4", "0.25")]
         [InlineData("2^-2", "0.25")]
@@ -257,9 +304,12 @@ namespace QuickInfo.Tests
         }
 
         [Theory]
-        [InlineData("1/3", "0.3333333333333333")]
-        [InlineData("2 ^ 0.5", "1.4142135623730951")]
+        // a result of doubles is displayed with 15 digits: the 16th and 17th digit are not exact
+        [InlineData("1/3", "0.333333333333333")]
+        [InlineData("2 ^ 0.5", "1.4142135623731")]
         [InlineData("sqrt(16)", "4")]
+        [InlineData("sqrt(2)^2", "2")]
+        [InlineData("pi", "3.14159265358979")]
         public void ArithmeticWithoutExactResultIsCalculatedWithDoubles(string query, string expected)
         {
             Assert.Equal(expected, Get<Math>(query));
@@ -274,6 +324,13 @@ namespace QuickInfo.Tests
         [InlineData("1 <<")]
         [InlineData("1 << -1")]
         [InlineData("15% of 80")]
+        [InlineData("1.5 & 1")]
+        [InlineData("1 && 2")]
+        [InlineData("black and white")]
+        // too large for a double, and not a number
+        [InlineData("9^9^9")]
+        [InlineData("1/0")]
+        [InlineData("0/0")]
         public void TextThatIsNotArithmetic(string query)
         {
             Assert.Null(Get<Math>(query));
@@ -915,7 +972,7 @@ namespace QuickInfo.Tests
         {
             var word = query.Split(' ').Last().ToUpperInvariant();
             var names = GetNames(query);
-            bool hasWholeWord(string name) => name.Split(' ').Contains(word);
+            bool hasWholeWord(string name) => name.Split(' ', '-').Contains(word);
 
             // "HEART" is a whole word of "HEAVY BLACK HEART", and "HEARTS" in "BLACK HEART SUIT" is not there
             Assert.True(hasWholeWord(names[0]), names[0]);

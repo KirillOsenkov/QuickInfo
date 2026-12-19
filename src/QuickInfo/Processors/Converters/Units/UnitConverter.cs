@@ -6,6 +6,7 @@ using static QuickInfo.NodeFactory;
 
 namespace QuickInfo
 {
+    [Processor("Units", Order = 10)]
     public class UnitConverter : IProcessor
     {
         public object GetResult(Query query)
@@ -67,17 +68,9 @@ namespace QuickInfo
             }
 
             var plus = query.TryGetStructure<InfixOperator>();
-            if (plus != null && plus.OperatorText == "+")
+            if (plus != null && TryGetSum(plus, out double sum, out Unit sumUnit))
             {
-                var left = StructureParser.TryGetStructure<Tuple<Double, Unit>>(plus.Left);
-                var right = StructureParser.TryGetStructure<Tuple<Double, Unit>>(plus.Right);
-                if (left != null && right != null)
-                {
-                    if (left.Item2 == right.Item2)
-                    {
-                        return GetResult(left.Item1.Value + right.Item1.Value, left.Item2);
-                    }
-                }
+                return GetResult(sum, sumUnit);
             }
 
             var tuple = query.TryGetStructure<Tuple<Double, Unit>>();
@@ -169,6 +162,60 @@ namespace QuickInfo
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// Adds values with units: "1 km + 500 m" is 1.5 km, in the unit of the first value.
+        /// The units can differ if one can be converted to the other. Feet and inches are added
+        /// to inches, as a height is written: 5' + 3" is 63 in.
+        /// </summary>
+        private static bool TryGetSum(object structure, out double sum, out Unit unit)
+        {
+            sum = 0;
+            unit = null;
+
+            var tuple = StructureParser.TryGetStructure<Tuple<Double, Unit>>(structure);
+            if (tuple != null)
+            {
+                sum = tuple.Item1.Value;
+                unit = tuple.Item2;
+                return true;
+            }
+
+            var plus = StructureParser.TryGetStructure<InfixOperator>(structure);
+            if (plus == null || plus.OperatorText != "+")
+            {
+                return false;
+            }
+
+            // "1 km + 500 m + 20 cm" is "1 km" and the sum "500 m + 20 cm"
+            if (!TryGetSum(plus.Left, out double left, out Unit leftUnit) ||
+                !TryGetSum(plus.Right, out double right, out Unit rightUnit))
+            {
+                return false;
+            }
+
+            if (leftUnit == Units.Foot && rightUnit == Units.Inch)
+            {
+                sum = left * 12 + right;
+                unit = Units.Inch;
+                return true;
+            }
+
+            if (leftUnit != rightUnit)
+            {
+                var conversion = FindConversion(rightUnit, leftUnit);
+                if (conversion == null)
+                {
+                    return false;
+                }
+
+                right = conversion.Converter(right);
+            }
+
+            sum = left + right;
+            unit = leftUnit;
+            return true;
         }
 
         private object GetResult(double value, Unit unit, Unit toUnit)
@@ -277,7 +324,10 @@ namespace QuickInfo
             var convertedText = string.IsNullOrEmpty(conversion.Format)
                 ? FormatNumber(converted)
                 : converted.ToString(conversion.Format, culture);
-            return FixedParagraph($"{value.ToString(culture)} {conversion.From.ToString()} = {convertedText} {conversion.To.ToString()}");
+
+            // "1 quart" and "4 quarts": the unit after the number that is displayed, which can be rounded
+            double displayed = double.Parse(convertedText, NumberStyles.Float, culture);
+            return FixedParagraph($"{FormatNumber(value)} {conversion.From.GetDisplayName(value)} = {convertedText} {conversion.To.GetDisplayName(displayed)}");
         }
 
         /// <summary>
@@ -286,13 +336,21 @@ namespace QuickInfo
         /// </summary>
         public static string FormatNumber(double value)
         {
+            return FormatNumber(value, 14);
+        }
+
+        /// <summary>
+        /// Writes a number rounded to the given number of significant digits, without zeros at the end.
+        /// </summary>
+        public static string FormatNumber(double value, int significantDigits)
+        {
             var culture = CultureInfo.InvariantCulture;
             if (double.IsNaN(value) || double.IsInfinity(value))
             {
                 return value.ToString(culture);
             }
 
-            var rounded = double.Parse(value.ToString("G14", culture), NumberStyles.Float, culture);
+            var rounded = double.Parse(value.ToString("G" + significantDigits.ToString(culture), culture), NumberStyles.Float, culture);
             return rounded.ToString(culture);
         }
     }

@@ -139,13 +139,40 @@ a {
     column-gap: 30px;
 }
 
-    .historyList a {
-        display: block;
+    /* a query and the × that removes it from the list */
+    .historyItem {
+        display: flex;
+        align-items: baseline;
+        min-width: 0;
+    }
+
+    .historyLink {
         padding: 3px 0px;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
     }
+
+    /* displayed while the pointer is over the query */
+    .historyRemove {
+        margin-left: 6px;
+        padding: 0px 6px;
+        color: gray;
+        text-decoration: none;
+        visibility: hidden;
+    }
+
+    .historyItem:hover .historyRemove,
+    .historyRemove:focus {
+        visibility: visible;
+    }
+
+/* a screen that is touched has no pointer over a query */
+@media (hover: none) {
+    .historyRemove {
+        visibility: visible;
+    }
+}
 
 /* one column on a narrow screen */
 @media (max-width: 700px) {
@@ -156,9 +183,45 @@ a {
     }
 
         /* more space between the links, which are tapped with a finger */
-        .historyList a {
+        .historyLink {
             padding: 8px 0px;
         }
+
+        .historyRemove {
+            padding: 8px 12px;
+        }
+}
+
+/* the buttons of the demo, below the input box */
+#demoBar {
+    margin: -6px 15px 10px 15px;
+}
+
+    #demoBar button {
+        -webkit-appearance: none;
+        appearance: none;
+        font-size: 18pt;
+        border: none;
+        padding: 2px 4px;
+        background-color: transparent;
+        cursor: pointer;
+        opacity: 80%;
+    }
+
+        #demoBar button:hover {
+            opacity: 100%;
+        }
+
+        #demoBar button:disabled {
+            cursor: default;
+            opacity: 30%;
+        }
+
+#demoCounter {
+    margin-left: 10px;
+    color: gray;
+    font-size: large;
+    vertical-align: middle;
 }
 
 .historyFooter {
@@ -240,4 +303,81 @@ a {
 .exceptionStack {
     white-space: pre-wrap;
     font-family: Consolas, 'Lucida Console', 'Times New Roman', Times, serif;
+}
+
+/* The dark theme, for a system that is set to dark colors. The colors of the light theme
+   are above; here are only the colors that differ. */
+@media (prefers-color-scheme: dark) {
+    body {
+        background: #1e1e1e;
+        color: #d4d4d4;
+    }
+
+    a {
+        color: #5fd38d;
+    }
+
+        a:hover {
+            background-color: #26382c;
+        }
+
+    #header {
+        background: #252526;
+        border-bottom-color: #3c3c3c;
+    }
+
+    #inputBox {
+        background: #1e1e1e;
+        color: #f0f0f0;
+        border-color: #5a5a5a;
+    }
+
+    .swatch:hover {
+        border-color: white;
+    }
+
+    .forkMeOnGithub {
+        color: #8fd3a8;
+    }
+
+        .forkMeOnGithub:hover {
+            background: #26382c;
+        }
+
+    .answerBlock {
+        border-color: #444444;
+        box-shadow: rgba(0,0,0,0.5) 10px 10px 20px;
+    }
+
+    .answerBlockHeader {
+        border-bottom-color: #444444;
+        background: #2d2d30;
+        color: #a0a0a0;
+    }
+
+    .sectionHeader {
+        border-bottom-color: #444444;
+        color: #a0a0a0;
+    }
+
+    .note,
+    .exception {
+        border-color: #5a5a5a;
+        background: #3a3620;
+        box-shadow: rgba(0,0,0,0.5) 10px 10px 20px;
+    }
+
+    .colorSample {
+        border-color: #5a5a5a;
+    }
+
+    .gray,
+    .asciiName,
+    .helpNote,
+    .apiHint,
+    .historyFooter,
+    .historyRemove,
+    #demoCounter {
+        color: #9a9a9a;
+    }
 }

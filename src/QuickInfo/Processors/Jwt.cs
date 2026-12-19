@@ -10,6 +10,7 @@ namespace QuickInfo
     /// <summary>
     /// Displays the header and the payload of a JSON Web Token. The signature is not verified.
     /// </summary>
+    [Processor("JSON Web Token", Order = 10)]
     public class Jwt : IProcessor
     {
         // the claims whose value is a time in seconds since 1970

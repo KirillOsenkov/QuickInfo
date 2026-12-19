@@ -4,19 +4,25 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Quick Info</title>
+    <meta name="description" content="Instant answers as you type: unit and color conversions, math, Unicode, dates and more">
+    <!-- the page has a light and a dark theme, for the setting of the system -->
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#f9f7f7" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#252526" media="(prefers-color-scheme: dark)">
     <link rel="icon" href="favicon.ico" sizes="48x48">
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <!-- the icon and the name of the page on the home screen of a phone -->
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <link rel="manifest" href="manifest.webmanifest">
     <link rel="search" type="application/opensearchdescription+xml" title="Quick Info" href="opensearch.xml">
     <link rel="stylesheet" href="styles.css">
     <script src="scripts.js"></script>
-    <!-- Global site tag (gtag.js) - Google Analytics -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=UA-115404565-1"></script>
+    <!-- Google tag of the Google Analytics 4 property "quickinfo.io - GA4", as its installation instructions give it -->
+    <script async src="https://www.googletagmanager.com/gtm.js?id=G-VG7VBHTZTL"></script>
     <script>
         window.dataLayer = window.dataLayer || [];
         function gtag() { dataLayer.push(arguments); }
         gtag('js', new Date());
-
-        gtag('config', 'UA-115404565-1');
     </script>
 </head>
 <body onload="onPageLoad();">
@@ -32,8 +38,22 @@
                id="inputBox"
                value=""
                tabindex="1"
+               autocomplete="off"
+               autocapitalize="off"
+               autocorrect="off"
+               spellcheck="false"
+               enterkeyhint="search"
                autofocus />
        <button id="pasteButton" title="Paste" onclick="onPasteClick()">📋</button>
+
+        <!-- the buttons of the demo, displayed while the demo is active (see startDemo in scripts.js) -->
+        <div id="demoBar" hidden>
+            <button id="demoPrevious" title="Previous query (Page Up)" onclick="stepDemo(-1)">⏮️</button>
+            <button id="demoPlay" title="Pause" onclick="toggleDemo()">⏸️</button>
+            <button id="demoNext" title="Next query (Page Down)" onclick="stepDemo(1)">⏭️</button>
+            <button id="demoStop" title="Stop the demo (Esc)" onclick="stopDemo()">⏹️</button>
+            <span id="demoCounter"></span>
+        </div>
     </div>
 
     <div id="outputDiv">

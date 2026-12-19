@@ -10,6 +10,7 @@ namespace QuickInfo
     /// <summary>
     /// Writes a fraction with Unicode characters: 2/16 is ²⁄₁₆ and ⅛, and 0.125 is ⅛.
     /// </summary>
+    [Processor("Fraction", Order = 20)]
     public class Fraction : IProcessor
     {
         private static readonly Regex typedFraction = new Regex(@"^(\d{1,20})\s*/\s*(\d{1,20})$", RegexOptions.Compiled);

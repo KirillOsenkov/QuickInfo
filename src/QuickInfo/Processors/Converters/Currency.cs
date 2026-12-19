@@ -11,7 +11,8 @@ namespace QuickInfo
     public class ExchangeRates
     {
         private const string Endpoint = @"https://www.floatrates.com/daily/usd.json";
-        private static readonly HttpClient httpClient = new HttpClient();
+        // A query waits for the first download of the rates, so the download does not take longer than this.
+        private static readonly HttpClient httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
 
         private static readonly TimeSpan cacheDuration = TimeSpan.FromDays(1);
         private static readonly TimeSpan retryAfterFailure = TimeSpan.FromMinutes(5);
@@ -22,57 +23,88 @@ namespace QuickInfo
         private static volatile ExchangeRates instance;
         private static long nextDownloadTicks;
 
+        // 1 while the rates are downloaded again in the background
+        private static int isDownloading;
+
+        /// <summary>
+        /// The rates of the last download. The first call downloads them, for 5 seconds at most.
+        /// Later calls return at once: when the rates are a day old, they are downloaded again
+        /// in the background and the old rates are returned until the new ones are there.
+        /// </summary>
         public static ExchangeRates Instance
         {
             get
             {
                 var current = instance;
-                if (current != null && DateTime.UtcNow.Ticks < System.Threading.Interlocked.Read(ref nextDownloadTicks))
+                if (current != null)
                 {
+                    if (DateTime.UtcNow.Ticks >= System.Threading.Interlocked.Read(ref nextDownloadTicks) &&
+                        System.Threading.Interlocked.CompareExchange(ref isDownloading, 1, 0) == 0)
+                    {
+                        System.Threading.Tasks.Task.Run(() =>
+                        {
+                            try
+                            {
+                                lock (cacheLock)
+                                {
+                                    Download();
+                                }
+                            }
+                            finally
+                            {
+                                System.Threading.Interlocked.Exchange(ref isDownloading, 0);
+                            }
+                        });
+                    }
+
                     return current;
                 }
 
                 lock (cacheLock)
                 {
                     // Another thread can have finished the download while this one was at the lock.
-                    if (instance != null && DateTime.UtcNow.Ticks < nextDownloadTicks)
+                    if (instance == null)
                     {
-                        return instance;
-                    }
-
-                    ExchangeRates downloaded = null;
-                    try
-                    {
-                        string json = httpClient.GetStringAsync(Endpoint).Result;
-                        var rates = JsonConvert.DeserializeObject<Dictionary<string, ExchangeRate>>(json);
-                        if (rates != null && rates.Count > 0)
-                        {
-                            downloaded = new ExchangeRates(rates);
-                        }
-                    }
-                    catch
-                    {
-                    }
-
-                    if (downloaded != null)
-                    {
-                        instance = downloaded;
-                        System.Threading.Interlocked.Exchange(ref nextDownloadTicks, (DateTime.UtcNow + cacheDuration).Ticks);
-                    }
-                    else
-                    {
-                        // The download failed: the previous rates are still used,
-                        // and the download is repeated after a few minutes.
-                        if (instance == null)
-                        {
-                            instance = new ExchangeRates();
-                        }
-
-                        System.Threading.Interlocked.Exchange(ref nextDownloadTicks, (DateTime.UtcNow + retryAfterFailure).Ticks);
+                        Download();
                     }
 
                     return instance;
                 }
+            }
+        }
+
+        // called inside the lock
+        private static void Download()
+        {
+            ExchangeRates downloaded = null;
+            try
+            {
+                string json = httpClient.GetStringAsync(Endpoint).Result;
+                var rates = JsonConvert.DeserializeObject<Dictionary<string, ExchangeRate>>(json);
+                if (rates != null && rates.Count > 0)
+                {
+                    downloaded = new ExchangeRates(rates);
+                }
+            }
+            catch
+            {
+            }
+
+            if (downloaded != null)
+            {
+                instance = downloaded;
+                System.Threading.Interlocked.Exchange(ref nextDownloadTicks, (DateTime.UtcNow + cacheDuration).Ticks);
+            }
+            else
+            {
+                // The download failed: the previous rates are still used,
+                // and the download is repeated after a few minutes.
+                if (instance == null)
+                {
+                    instance = new ExchangeRates();
+                }
+
+                System.Threading.Interlocked.Exchange(ref nextDownloadTicks, (DateTime.UtcNow + retryAfterFailure).Ticks);
             }
         }
 
@@ -195,6 +227,7 @@ namespace QuickInfo
         public float inverseRate { get; set; }
     }
 
+    [Processor("Currency", Order = 10)]
     public class Currency : IProcessor
     {
         public object GetResult(Query query)
@@ -274,7 +307,37 @@ namespace QuickInfo
             }
 
             var culture = CultureInfo.InvariantCulture;
-            return FixedParagraph($"{value.ToString(culture)} {GetCode(rates, from)} = {result.ToString("n2", culture)} {GetCode(rates, to)}");
+            var answer = FixedParagraph($"{value.ToString(culture)} {GetCode(rates, from)} = {result.ToString("n2", culture)} {GetCode(rates, to)}");
+
+            // the day of the rates; of the older rate, if the two currencies have rates of different days
+            var date = GetDate(rates, from);
+            var toDate = GetDate(rates, to);
+            if (date == null || (toDate != null && toDate < date))
+            {
+                date = toDate;
+            }
+
+            if (date == null)
+            {
+                return answer;
+            }
+
+            return new object[]
+            {
+                answer,
+                Label("Exchange rate of " + date.Value.ToString("yyyy-MM-dd", culture))
+            };
+        }
+
+        private static DateTime? GetDate(ExchangeRates rates, string currency)
+        {
+            if (IsPrimary(currency))
+            {
+                return null;
+            }
+
+            var date = rates.Get(currency)?.date;
+            return date == null || date.Value == default(DateTime) ? (DateTime?)null : date.Value.Date;
         }
 
         /// <summary>

@@ -3,6 +3,7 @@ using static QuickInfo.NodeFactory;
 
 namespace QuickInfo
 {
+    [Processor("Area code", Order = 45)]
     public class AreaCodes : IProcessor
     {
         Dictionary<string, string> areaCodes = new()

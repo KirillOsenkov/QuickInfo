@@ -6,6 +6,7 @@ using static QuickInfo.NodeFactory;
 
 namespace QuickInfo
 {
+    [Processor("Ecoji", Order = 60)]
     public sealed class EcojiEncoder : IProcessor
     {
         public object GetResult(Query query)

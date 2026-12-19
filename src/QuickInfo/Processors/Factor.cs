@@ -4,6 +4,7 @@ using static QuickInfo.NodeFactory;
 
 namespace QuickInfo
 {
+    [Processor("Factors", Order = 30)]
     public class Factor : IProcessor
     {
         public object GetResult(Query query)

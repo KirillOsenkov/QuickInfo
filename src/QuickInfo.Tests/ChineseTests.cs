@@ -399,17 +399,18 @@ namespace QuickInfo.Tests
         public void TextIsDisplayedWithShortOtherMeanings()
         {
             // 面 is "face" and "noodles": both are displayed, the second in one line.
+            // the first line is the pinyin of the whole text
             var result = Get("我吃面");
-            Assert.StartsWith("我|wǒ|I; me; my|吃|chī|", result);
+            Assert.StartsWith("wǒ chī miàn|我|wǒ|I; me; my|吃|chī|", result);
             Assert.Contains("|面|miàn|face|", result);
             Assert.Contains("|miàn| flour; noodles; ", result);
         }
 
         [Theory]
-        [InlineData("你好，世界！", "你好|nǐ hǎo|", "|世界|shì jiè|")]
-        [InlineData("你好吗？", "你好|nǐ hǎo|", "|吗|ma|")]
-        [InlineData("我用iPhone", "我|wǒ|", "|用|yòng|")]
-        [InlineData(" 我 有 3 个 ", "我|wǒ|", "|个|gè|")]
+        [InlineData("你好，世界！", "nǐhǎo shìjiè|你好|nǐ hǎo|", "|世界|shì jiè|")]
+        [InlineData("你好吗？", "nǐhǎo ma|你好|nǐ hǎo|", "|吗|ma|")]
+        [InlineData("我用iPhone", "wǒ yòng|我|wǒ|", "|用|yòng|")]
+        [InlineData(" 我 有 3 个 ", "wǒ yǒu gè|我|wǒ|", "|个|gè|")]
         public void PunctuationAndLatinLettersSeparateWords(string query, string start, string contains)
         {
             var result = Get(query);

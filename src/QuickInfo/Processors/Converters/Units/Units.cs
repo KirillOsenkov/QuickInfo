@@ -6,7 +6,7 @@ namespace QuickInfo
     {
         public static readonly Unit Pound = new Unit("lb", "lbs", "pound", "pounds");
         public static readonly Unit Ounce = new Unit("oz", "ounce", "ounces");
-        public static readonly Unit Gram = new Unit("gr", "gram", "grams");
+        public static readonly Unit Gram = new Unit("gr", "g", "gram", "grams") { Symbol = "g" };
         public static readonly Unit Kilogram = new Unit("kg", "kilo", "kilogram", "kilograms");
         public static readonly Unit Ton = new Unit("t", "ton", "tons");
 
@@ -15,27 +15,27 @@ namespace QuickInfo
         public static readonly Unit Millimeter = new Unit("mm", "millimeter", "millimetre", "millimeters", "millimetres");
         public static readonly Unit Inch = new Unit("in", "inch", "inches", "\"");
         public static readonly Unit Foot = new Unit("ft", "foot", "feet", "'");
-        public static readonly Unit Mile = new Unit("miles", "mile", "mi");
+        public static readonly Unit Mile = new Unit("miles", "mile", "mi") { Singular = "mile", Plural = "miles" };
         public static readonly Unit Yard = new Unit("yd", "yard", "yards");
         public static readonly Unit Meter = new Unit("m", "meter", "metre", "meters", "metres");
 
         public static readonly Unit Mph = new Unit("mph", "mi/h", "mile/h", "miles/h", "mi/hour", "mile/hour", "miles/hour");
-        public static readonly Unit Kmh = new Unit("kmh", "km/h", "kph", "km/hour", "kilometer/hour", "kilometers/hour");
-        public static readonly Unit FtSecond = new Unit("f/s", "fps", "ft/s", "foot/s", "foot/second", "feet/s", "feet/second");
+        public static readonly Unit Kmh = new Unit("kmh", "km/h", "kph", "km/hour", "kilometer/hour", "kilometers/hour") { Symbol = "km/h" };
+        public static readonly Unit FtSecond = new Unit("f/s", "fps", "ft/s", "foot/s", "foot/second", "feet/s", "feet/second") { Symbol = "ft/s" };
         public static readonly Unit Mps = new Unit("m/s", "mps", "m/sec", "meter/second", "meters/second");
         public static readonly Unit Kms = new Unit("km/s", "km/sec", "km/second", "kilometer/second", "kilometers/second");
         public static readonly Unit Mis = new Unit("mi/s", "mi/sec", "mile/s", "miles/s", "mile/second", "miles/second");
-        public static readonly Unit Knot = new Unit("knot", "knots");
+        public static readonly Unit Knot = new Unit("knot", "knots") { Singular = "knot", Plural = "knots" };
 
-        public static readonly Unit Fahrenheit = new Unit("f", "fahrenheit", "fahrenheits");
-        public static readonly Unit Celsius = new Unit("c", "celsius");
-        public static readonly Unit Kelvin = new Unit("k", "kelvin", "kelvins");
+        public static readonly Unit Fahrenheit = new Unit("f", "°f", "fahrenheit", "fahrenheits") { Symbol = "°F" };
+        public static readonly Unit Celsius = new Unit("c", "°c", "celsius") { Symbol = "°C" };
+        public static readonly Unit Kelvin = new Unit("k", "kelvin", "kelvins") { Symbol = "K" };
 
-        public static readonly Unit Gallon = new Unit("gallon", "gallons");
-        public static readonly Unit Quart = new Unit("quart", "quarts");
-        public static readonly Unit Pint = new Unit("pint", "pints");
-        public static readonly Unit Cup = new Unit("cup", "cups");
-        public static readonly Unit FluidOunce = new Unit("fl.oz.", "fl.oz", "floz", "fluid ounce", "fluid ounces");
+        public static readonly Unit Gallon = new Unit("gallon", "gallons") { Singular = "gallon", Plural = "gallons" };
+        public static readonly Unit Quart = new Unit("quart", "quarts") { Singular = "quart", Plural = "quarts" };
+        public static readonly Unit Pint = new Unit("pint", "pints") { Singular = "pint", Plural = "pints" };
+        public static readonly Unit Cup = new Unit("cup", "cups") { Singular = "cup", Plural = "cups" };
+        public static readonly Unit FluidOunce = new Unit("fl.oz.", "fl.oz", "floz", "fluid ounce", "fluid ounces") { Symbol = "fl oz" };
         public static readonly Unit Tablespoon = new Unit("tbsp", "tablespoon", "tablespoons");
         public static readonly Unit Teaspoon = new Unit("tsp", "teaspoon", "teaspoons");
         public static readonly Unit Liter = new Unit("l", "liter", "liters", "litre", "litres");
@@ -48,26 +48,26 @@ namespace QuickInfo
         public static readonly Unit SquareFoot = new Unit("sq.ft", "sq.ft.", "ft²", "sqft", "ft2");
         public static readonly Unit SquareInch = new Unit("sq.in", "sq.in.", "in²", "in2");
         public static readonly Unit SquareYard = new Unit("sq.yd", "sq.yd.", "yd²", "yd2");
-        public static readonly Unit SquareMile = new Unit("sq.miles", "sq.mile", "mile²", "mile2");
+        public static readonly Unit SquareMile = new Unit("sq.miles", "sq.mile", "mile²", "mile2", "mi²", "mi2") { Symbol = "mi²" };
         public static readonly Unit SquareKilometer = new Unit("km²", "sq.km", "sq.km.", "km2");
-        public static readonly Unit Hectare = new Unit("hectares", "hectare", "hectar", "hectars");
-        public static readonly Unit Acre = new Unit("acres", "acre");
+        public static readonly Unit Hectare = new Unit("hectares", "hectare", "hectar", "hectars", "ha") { Singular = "hectare", Plural = "hectares" };
+        public static readonly Unit Acre = new Unit("acres", "acre") { Singular = "acre", Plural = "acres" };
 
         public static readonly Unit Mpg = new Unit("mpg", "miles/gallon");
-        public static readonly Unit LitersPer100Km = new Unit("liters/100km", "l/100km");
+        public static readonly Unit LitersPer100Km = new Unit("liters/100km", "l/100km") { Symbol = "l/100km" };
 
         public static readonly Unit Nanosecond = new Unit("ns", "nanoseconds", "nanosecond");
         public static readonly Unit Microsecond = new Unit("μs", "microseconds", "microsecond");
         public static readonly Unit Millisecond = new Unit("ms", "milliseconds", "millisecond");
         public static readonly Unit Second = new Unit("s", "seconds", "second");
-        public static readonly Unit Minute = new Unit("m", "minutes", "minute");
-        public static readonly Unit Hour = new Unit("h", "hours", "hour");
-        public static readonly Unit Day = new Unit("days", "day");
-        public static readonly Unit Week = new Unit("weeks", "week");
-        public static readonly Unit Month = new Unit("months", "month");
-        public static readonly Unit Year = new Unit("years", "year");
-        public static readonly Unit Century = new Unit("centuries", "century");
-        public static readonly Unit Millennium = new Unit("millennia", "millennium");
+        public static readonly Unit Minute = new Unit("m", "min", "minutes", "minute") { Symbol = "min" };
+        public static readonly Unit Hour = new Unit("h", "hr", "hrs", "hours", "hour");
+        public static readonly Unit Day = new Unit("days", "day") { Singular = "day", Plural = "days" };
+        public static readonly Unit Week = new Unit("weeks", "week") { Singular = "week", Plural = "weeks" };
+        public static readonly Unit Month = new Unit("months", "month") { Singular = "month", Plural = "months" };
+        public static readonly Unit Year = new Unit("years", "year") { Singular = "year", Plural = "years" };
+        public static readonly Unit Century = new Unit("centuries", "century") { Singular = "century", Plural = "centuries" };
+        public static readonly Unit Millennium = new Unit("millennia", "millennium") { Singular = "millennium", Plural = "millennia" };
 
         /*
         public static readonly Unit EUR = new Unit("EUR", "Euro", "euros", "€");

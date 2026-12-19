@@ -5,6 +5,7 @@ using static QuickInfo.NodeFactory;
 
 namespace QuickInfo
 {
+    [Processor("Country", Order = 60)]
     public class CountryCodes : IProcessor
     {
         public object GetResult(Query query)

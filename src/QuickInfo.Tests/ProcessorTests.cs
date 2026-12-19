@@ -135,7 +135,7 @@ namespace QuickInfo.Tests
 
         [Theory]
         [InlineData("26.2 miles", "26.2 miles = 42164.8128 m")]
-        [InlineData("98.6 f", "98.6 f = 37.00 c")]
+        [InlineData("98.6 f", "98.6 °F = 37.00 °C")]
         public void UnitConversionUsesInvariantCulture(string query, string expected)
         {
             var previous = CultureInfo.CurrentCulture;

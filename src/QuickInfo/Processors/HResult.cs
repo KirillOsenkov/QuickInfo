@@ -2,6 +2,7 @@ using System.Collections.Generic;
 
 namespace QuickInfo
 {
+    [Processor("HRESULT", Order = 40)]
     public class HResult : ErrorCodeProcessorBase
     {
         protected override int HelpExampleLookupCode { get; } = 0x00030200;

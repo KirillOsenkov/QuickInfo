@@ -16,6 +16,7 @@ namespace QuickInfo
     /// answers the query for the console app and for a direct call of the API, and it has the
     /// entry of the help table.
     /// </remarks>
+    [Processor("Password", Order = 10)]
     public class Password : IProcessor
     {
         public const int DefaultLength = 20;

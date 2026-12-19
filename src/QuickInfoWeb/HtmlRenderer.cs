@@ -74,7 +74,7 @@ namespace QuickInfo
                 {
                     using (DivClass("answerBlockHeader"))
                     {
-                        Write(result.processorName);
+                        Write(Engine.GetDisplayName(result.processorName));
                     }
 
                     using (DivClass("singleAnswerSection"))

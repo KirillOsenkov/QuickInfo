@@ -8,6 +8,7 @@ namespace QuickInfo
     /// <summary>
     /// Spells a text with the NATO phonetic alphabet: "nato kirill" is Kilo India Romeo India Lima Lima.
     /// </summary>
+    [Processor("NATO alphabet", Order = 10)]
     public class Nato : IProcessor
     {
         private static readonly string[] letters =

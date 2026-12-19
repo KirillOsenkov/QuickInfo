@@ -73,9 +73,10 @@ namespace QuickInfo.Tests
             int hint = content.IndexOf("<div class=\"apiHint\">", StringComparison.Ordinal);
             Assert.True(hint > content.LastIndexOf("class=\"answerBlock\"", StringComparison.Ordinal));
 
-            // the note about the list of queries is between the answers and the API hint
-            int note = content.IndexOf("<div class=\"helpNote\">Press Enter or click in the empty box for the list of your last queries.</div>", StringComparison.Ordinal);
+            // the notes about the help filter and the list of queries are between the answers and the API hint
+            int note = content.IndexOf("<div class=\"helpNote\">Press Enter or click in the empty box for the list of your last queries.", StringComparison.Ordinal);
             Assert.InRange(note, content.LastIndexOf("class=\"answerBlock\"", StringComparison.Ordinal), hint);
+            Assert.Contains("<div class=\"helpNote\">Enter <a href=\"?%3F%20color\"", content);
             Assert.Contains("<a href=\"api/answers?query=guid&amp;format=text\" target=\"_blank\">api/answers?query=guid&amp;format=text</a>", content.Substring(hint));
             Assert.Contains("<a href=\"api/answers?query=guid&amp;format=json\" target=\"_blank\">&amp;format=json</a>", content.Substring(hint));
 
@@ -148,6 +149,10 @@ namespace QuickInfo.Tests
             var hex = answers.Single(a => a.GetProperty("processor").GetString() == "Hex");
             Assert.Equal("255 = 0xFF", hex.GetProperty("text").GetString());
 
+            // the name of the class of each processor, and the name that the page displays for it
+            Assert.Equal("Hex", hex.GetProperty("name").GetString());
+            Assert.Contains(answers, a => a.GetProperty("processor").GetString() == "Win32Error" && a.GetProperty("name").GetString() == "Win32 error");
+
             // the result of the Hex processor is a list with one paragraph
             var paragraph = hex.GetProperty("result").EnumerateArray().Single();
             Assert.Equal("255 = 0xFF", paragraph.GetProperty("text").GetString());
@@ -161,7 +166,7 @@ namespace QuickInfo.Tests
             var (content, _) = await Get("api/Answers?format=text&query=" + Uri.EscapeDataString("3 tsp in tbsp|1 cup in oz"));
             Assert.Equal(
                 "> 3 tsp in tbsp" + Environment.NewLine + "3 tsp = 1 tbsp" + Environment.NewLine + Environment.NewLine +
-                "> 1 cup in oz" + Environment.NewLine + "1 cup = 8 fl.oz.",
+                "> 1 cup in oz" + Environment.NewLine + "1 cup = 8 fl oz",
                 content);
 
             (content, _) = await Get("api/Answers?format=json&query=" + Uri.EscapeDataString("3 tsp in tbsp|zzzzqqqqxxxx"));

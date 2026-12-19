@@ -2,6 +2,7 @@ using System.Collections.Generic;
 
 namespace QuickInfo
 {
+    [Processor("NTSTATUS", Order = 40)]
     public class NTStatusError : ErrorCodeProcessorBase
     {
         protected override int HelpExampleLookupCode { get; } = 0x40010001;
@@ -9,14 +10,13 @@ namespace QuickInfo
         // Extracted from MS-ERREF: https://docs.microsoft.com/en-us/openspecs/windows_protocols/MS-ERREF/1bc92ddf-b79e-413c-bbaa-99a5281a6c90
         protected override Dictionary<int, (string, string)> Lookup { get; } = new Dictionary<int, (string, string)>()
         {
-            [0] = ("STATUS_SUCCESS", @"The operation completed successfully. "),
-            [0] = ("STATUS_WAIT_0", @"The caller specified WaitAny for WaitType and one of the dispatcher objects in the Object array has been set to the signaled state."),
+            // A code that two names share has one entry with both names: a second entry with the same code would replace the first one.
+            [0] = ("STATUS_SUCCESS / STATUS_WAIT_0", @"The operation completed successfully. For a wait: the caller specified WaitAny for WaitType and one of the dispatcher objects in the Object array has been set to the signaled state."),
             [1] = ("STATUS_WAIT_1", @"The caller specified WaitAny for WaitType and one of the dispatcher objects in the Object array has been set to the signaled state."),
             [2] = ("STATUS_WAIT_2", @"The caller specified WaitAny for WaitType and one of the dispatcher objects in the Object array has been set to the signaled state."),
             [3] = ("STATUS_WAIT_3", @"The caller specified WaitAny for WaitType and one of the dispatcher objects in the Object array has been set to the signaled state."),
             [63] = ("STATUS_WAIT_63", @"The caller specified WaitAny for WaitType and one of the dispatcher objects in the Object array has been set to the signaled state."),
-            [128] = ("STATUS_ABANDONED", @"The caller attempted to wait for a mutex that has been abandoned."),
-            [128] = ("STATUS_ABANDONED_WAIT_0", @"The caller attempted to wait for a mutex that has been abandoned."),
+            [128] = ("STATUS_ABANDONED / STATUS_ABANDONED_WAIT_0", @"The caller attempted to wait for a mutex that has been abandoned."),
             [191] = ("STATUS_ABANDONED_WAIT_63", @"The caller attempted to wait for a mutex that has been abandoned."),
             [192] = ("STATUS_USER_APC", @"A user-mode APC was delivered before the given Interval expired."),
             [257] = ("STATUS_ALERTED", @"The delay completed because the thread was alerted."),
@@ -1719,8 +1719,7 @@ DxgkDdiOPMConfigureProtectedOutput returns this error when the caller tries to u
             [-1071513579] = ("STATUS_FWP_KM_CLIENTS_ONLY", @"The call is allowed for kernel-mode callers only."),
             [-1071513578] = ("STATUS_FWP_LIFETIME_MISMATCH", @"The call tried to associate two objects with incompatible lifetimes."),
             [-1071513577] = ("STATUS_FWP_BUILTIN_OBJECT", @"The object is built-in and cannot be deleted."),
-            [-1071513576] = ("STATUS_FWP_TOO_MANY_BOOTTIME_FILTERS", @"The maximum number of boot-time filters has been reached."),
-            [-1071513576] = ("STATUS_FWP_TOO_MANY_CALLOUTS", @"The maximum number of callouts has been reached."),
+            [-1071513576] = ("STATUS_FWP_TOO_MANY_BOOTTIME_FILTERS / STATUS_FWP_TOO_MANY_CALLOUTS", @"The maximum number of boot-time filters or of callouts has been reached."),
             [-1071513575] = ("STATUS_FWP_NOTIFICATION_DROPPED", @"A notification could not be delivered because a message queue has reached maximum capacity."),
             [-1071513574] = ("STATUS_FWP_TRAFFIC_MISMATCH", @"The traffic parameters do not match those for the security association context."),
             [-1071513573] = ("STATUS_FWP_INCOMPATIBLE_SA_STATE", @"The call is not allowed for the current security association state."),

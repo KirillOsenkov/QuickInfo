@@ -69,7 +69,20 @@ namespace QuickInfo
 
             // The engine is created and one query is answered while the server starts.
             // Otherwise this is done during the first query, which then takes much longer.
-            Task.Run(() => AnswersController.Instance.GetResults(new WebQuery("1")));
+            // The second query loads the Chinese dictionary and its lists of words by pinyin and by meaning.
+            Task.Run(() =>
+            {
+                AnswersController.Instance.GetResults(new WebQuery("1"));
+                AnswersController.Instance.GetResults(new WebQuery("ni hao"));
+            });
+
+            // The exchange rates are downloaded while the server starts, so that the first
+            // currency query does not wait for them. Not on a developer's computer and not
+            // in the tests, where the server is started many times.
+            if (!env.IsDevelopment())
+            {
+                Task.Run(() => ExchangeRates.Instance);
+            }
         }
     }
 }

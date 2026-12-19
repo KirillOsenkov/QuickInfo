@@ -5,6 +5,7 @@ using static QuickInfo.NodeFactory;
 
 namespace QuickInfo
 {
+    [Processor("HTTP status", Order = 40)]
     public class HttpStatusCode : IProcessor
     {
         private static readonly Dictionary<int, string> httpStatusCodes = new Dictionary<int, string>

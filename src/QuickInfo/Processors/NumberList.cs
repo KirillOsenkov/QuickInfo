@@ -5,6 +5,7 @@ using static QuickInfo.NodeFactory;
 
 namespace QuickInfo
 {
+    [Processor("Numbers", Order = 20)]
     public class NumberList : IProcessor
     {
         public object GetResult(Query query)
@@ -70,6 +71,9 @@ namespace QuickInfo
                 ("Sum:", Format(list.Sum())),
                 ("Product:", Format(list.Aggregate(1.0, (n, m) => n * m))),
                 ("Average:", Format(list.Average())),
+                ("Median:", Format(GetMedian(list))),
+                ("Standard deviation:", UnitConverter.FormatNumber(GetStandardDeviation(list, isSample: false), 15)),
+                ("Sample standard deviation:", list.Count > 1 ? UnitConverter.FormatNumber(GetStandardDeviation(list, isSample: true), 15) : ""),
                 ("Min:", Format(list.Min())),
                 ("Max:", Format(list.Max())),
                 ("Count:", list.Count.ToString(CultureInfo.InvariantCulture)),
@@ -102,6 +106,27 @@ namespace QuickInfo
             }
 
             return NameValueTable(null, right => right.Style = NodeStyles.Fixed, pairs.ToArray());
+        }
+
+        /// <summary>
+        /// The middle number of the sorted numbers, or the average of the two middle numbers.
+        /// </summary>
+        public static double GetMedian(IReadOnlyList<double> numbers)
+        {
+            var sorted = numbers.OrderBy(n => n).ToArray();
+            int middle = sorted.Length / 2;
+            return sorted.Length % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+        }
+
+        /// <summary>
+        /// The standard deviation of the numbers. For a sample, the sum of the squares is divided
+        /// by the count minus one, and for all numbers of a population by the count.
+        /// </summary>
+        public static double GetStandardDeviation(IReadOnlyList<double> numbers, bool isSample)
+        {
+            double average = numbers.Average();
+            double sumOfSquares = numbers.Sum(n => (n - average) * (n - average));
+            return System.Math.Sqrt(sumOfSquares / (isSample ? numbers.Count - 1 : numbers.Count));
         }
 
         private static string Format(double value)

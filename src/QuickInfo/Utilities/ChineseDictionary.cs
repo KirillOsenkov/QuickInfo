@@ -164,6 +164,246 @@ public class ChineseDictionary
         return lines.ContainsKey(word);
     }
 
+    // The words by their pinyin without tones and spaces ("nihao"), and by each of their
+    // definitions in lower case ("hello"). Both are filled by the first query that needs them.
+    private Dictionary<string, List<string>> wordsByPinyin;
+    private Dictionary<string, List<KeyValuePair<string, int>>> wordsByDefinition;
+    private readonly object indexLock = new object();
+
+    private static readonly char[] semicolon = { ';' };
+    private const int MeaningWithNote = 100;
+
+    private static readonly Regex parentheses = new Regex(@"\s*\([^)]*\)\s*", RegexOptions.Compiled);
+    private static readonly Regex notDefinition = new Regex(
+        @"^(?:CL:|surname |variant of |old variant of |see |see also |used in |abbr\. for |also written |also pr\. |Taiwan pr\. )", RegexOptions.Compiled);
+
+    private void EnsureIndexes()
+    {
+        if (wordsByDefinition != null)
+        {
+            return;
+        }
+
+        lock (indexLock)
+        {
+            if (wordsByDefinition != null)
+            {
+                return;
+            }
+
+            var byPinyin = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            var byDefinition = new Dictionary<string, List<KeyValuePair<string, int>>>(StringComparer.Ordinal);
+
+            foreach (var kvp in lines)
+            {
+                for (var line = kvp.Value; line != null; line = line.Next)
+                {
+                    var key = GetPinyinKey(line.Pinyin);
+                    if (key.Length > 0)
+                    {
+                        if (!byPinyin.TryGetValue(key, out var words))
+                        {
+                            byPinyin.Add(key, words = new List<string>(1));
+                        }
+
+                        if (words.Count == 0 || words[words.Count - 1] != kvp.Key)
+                        {
+                            words.Add(kvp.Key);
+                        }
+                    }
+
+                    var definitions = line.Definitions.Split(slash, StringSplitOptions.RemoveEmptyEntries);
+                    // The place of a meaning: the earlier in the line, the more it is the main meaning
+                    // of the word. A definition has one meaning or several of them: "to eat; to consume".
+                    int place = 0;
+                    foreach (var definition in definitions)
+                    {
+                        foreach (var meaning in definition.Split(semicolon))
+                        {
+                            var meaningKey = GetDefinitionKey(meaning);
+                            if (meaningKey == null)
+                            {
+                                continue;
+                            }
+
+                            if (!byDefinition.TryGetValue(meaningKey, out var entries))
+                            {
+                                byDefinition.Add(meaningKey, entries = new List<KeyValuePair<string, int>>(1));
+                            }
+
+                            // A meaning with a note in parentheses, such as "hello (when answering the phone)"
+                            // or "(literary) to eat", is after the meanings without a note.
+                            int rank = place + (meaning.IndexOf('(') >= 0 ? MeaningWithNote : 0);
+                            entries.Add(new KeyValuePair<string, int>(kvp.Key, rank));
+                            place++;
+                        }
+                    }
+                }
+            }
+
+            wordsByPinyin = byPinyin;
+
+            // assigned last: the other field is read after this one is not null
+            wordsByDefinition = byDefinition;
+        }
+    }
+
+    /// <summary>
+    /// The letters of pinyin in lower case, without tones and spaces: "nihao" for "ni3 hao3",
+    /// "nǐ hǎo" and "Ni Hao". The letter ü is "v", as it is typed on a keyboard: "lv" for "lu:4" and "lǜ".
+    /// </summary>
+    public static string GetPinyinKey(string pinyin)
+    {
+        var sb = new StringBuilder(pinyin.Length);
+        foreach (char original in pinyin.Normalize(NormalizationForm.FormD))
+        {
+            char c = char.ToLowerInvariant(original);
+            if (c >= 'a' && c <= 'z')
+            {
+                sb.Append(c);
+            }
+            else if (c == ':' || c == '\u0308')
+            {
+                // "u:" and "u" with a combining diaeresis are ü
+                if (sb.Length > 0 && sb[sb.Length - 1] == 'u')
+                {
+                    sb[sb.Length - 1] = 'v';
+                }
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// A definition as it is compared with a query: in lower case, without the parts in
+    /// parentheses and without "to" before a verb. Returns null for a note that is not a meaning.
+    /// </summary>
+    public static string GetDefinitionKey(string definition)
+    {
+        if (notDefinition.IsMatch(definition))
+        {
+            return null;
+        }
+
+        if (definition.IndexOf('(') >= 0)
+        {
+            definition = parentheses.Replace(definition, " ");
+        }
+
+        definition = definition.Trim().ToLowerInvariant();
+        if (definition.StartsWith("to ", StringComparison.Ordinal))
+        {
+            definition = definition.Substring(3);
+        }
+
+        if (definition.StartsWith("a ", StringComparison.Ordinal) || definition.StartsWith("the ", StringComparison.Ordinal))
+        {
+            definition = definition.Substring(definition.IndexOf(' ') + 1);
+        }
+
+        return definition.Length == 0 || definition.Length > 40 ? null : definition;
+    }
+
+    /// <summary>
+    /// Returns the words that have the given pinyin. Pinyin without tones ("ni hao", "nihao")
+    /// finds every word with these letters. Pinyin with tone numbers ("ni3 hao3") or tone marks
+    /// ("nǐ hǎo") finds only the words with these tones.
+    /// </summary>
+    public IReadOnlyList<string> FindByPinyin(string pinyin)
+    {
+        var key = GetPinyinKey(pinyin);
+        if (key.Length == 0)
+        {
+            return new string[0];
+        }
+
+        EnsureIndexes();
+        if (!wordsByPinyin.TryGetValue(key, out var words))
+        {
+            return new string[0];
+        }
+
+        // the query with tones, in the two ways to write them
+        string numbered = GetNumberedPinyin(pinyin);
+        bool hasNumbers = numbered.Any(c => c >= '1' && c <= '4');
+        string marked = RemoveSeparators(pinyin).ToLowerInvariant();
+        bool hasMarks = !hasNumbers && marked.Any(c => c > 0x7F && c != 'ü');
+        if (!hasNumbers && !hasMarks)
+        {
+            return words;
+        }
+
+        var result = new List<string>();
+        foreach (var word in words)
+        {
+            for (var line = lines[word]; line != null; line = line.Next)
+            {
+                bool isMatch = hasNumbers
+                    ? GetNumberedPinyin(line.Pinyin) == numbered
+                    : RemoveSeparators(ToToneMarks(line.Pinyin)).ToLowerInvariant() == marked;
+                if (isMatch)
+                {
+                    result.Add(word);
+                    break;
+                }
+            }
+        }
+
+        return result;
+    }
+
+    // "ni3hao3" for "Ni3 hao3"; the neutral tone, which is written as 5 or as nothing, is left out
+    private static string GetNumberedPinyin(string pinyin)
+    {
+        var sb = new StringBuilder(pinyin.Length);
+        foreach (char original in pinyin.Replace("u:", "v").Replace("U:", "v").Replace("ü", "v").Replace("Ü", "v"))
+        {
+            char c = char.ToLowerInvariant(original);
+            if ((c >= 'a' && c <= 'z') || (c >= '1' && c <= '4'))
+            {
+                sb.Append(c);
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    private static string RemoveSeparators(string pinyin)
+    {
+        return pinyin.Replace(" ", "").Replace("'", "").Replace("-", "").Normalize(NormalizationForm.FormC);
+    }
+
+    /// <summary>
+    /// Returns true if an entry of the word has the given pinyin, with or without tones.
+    /// </summary>
+    public static bool HasPinyin(ChineseEntry entry, string pinyin)
+    {
+        return GetPinyinKey(entry.Pinyin) == GetPinyinKey(pinyin);
+    }
+
+    /// <summary>
+    /// Returns the words that have the given English word or phrase as one of their definitions,
+    /// and for each the place of that definition among the definitions of its line: the first
+    /// definition of a word is its main meaning.
+    /// </summary>
+    public IReadOnlyList<KeyValuePair<string, int>> FindByDefinition(string english)
+    {
+        var key = GetDefinitionKey(english);
+        if (key == null)
+        {
+            return new KeyValuePair<string, int>[0];
+        }
+
+        EnsureIndexes();
+        if (wordsByDefinition.TryGetValue(key, out var words))
+        {
+            return words;
+        }
+
+        return new KeyValuePair<string, int>[0];
+    }
+
     /// <summary>
     /// Returns the entries of the word, the most useful one first, or an empty list.
     /// </summary>

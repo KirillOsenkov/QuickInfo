@@ -5,6 +5,7 @@ using static QuickInfo.NodeFactory;
 
 namespace QuickInfo
 {
+    [Processor("Text face", Order = 20)]
     public sealed class Emoticons : IProcessor
     {
         private readonly HashSet<string> triggers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)

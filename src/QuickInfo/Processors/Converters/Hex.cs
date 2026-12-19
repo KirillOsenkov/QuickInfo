@@ -6,6 +6,7 @@ using static QuickInfo.NodeFactory;
 
 namespace QuickInfo
 {
+    [Processor("Hex", Order = 20)]
     public class Hex : IProcessor
     {
         public object GetResult(Query query)

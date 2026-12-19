@@ -7,6 +7,7 @@ using static QuickInfo.NodeFactory;
 
 namespace QuickInfo
 {
+    [Processor("Math", Order = 10)]
     public class Math : IProcessor
     {
         private static readonly Random random = new Random();
@@ -58,6 +59,7 @@ namespace QuickInfo
                     ("(2 + 3) * 4", ""),
                     ("2^64 + 1", "Integers of any size"),
                     ("1 << 20", "Shift"),
+                    ("0xFF00 and 0x0FF0", "Bits: and, or, xor, not"),
                     ("20!", "Factorial"),
                     ("cos(pi / 4)", ""),
                     ("rnd", "Random number [0; 1)"),
@@ -103,7 +105,40 @@ namespace QuickInfo
                 return null;
             }
 
-            return exact.Value.ToDecimalString(MaxExactDecimals);
+            var text = exact.Value.ToDecimalString(MaxExactDecimals);
+
+            // An integer is displayed in hex as well if the expression has a hex number, and in
+            // binary if it has a binary number: "0xFF00 & 0x0FF0" is "3840 = 0xF00".
+            if (text != null && exact.Value.IsInteger && exact.HasOperator)
+            {
+                var integer = exact.Value.Numerator;
+                if (exact.HasHexNumber)
+                {
+                    text += " = 0x" + integer.ToHex();
+                }
+                else if (exact.HasBinaryNumber && integer.Sign >= 0)
+                {
+                    text += " = 0b" + ToBinary(integer);
+                }
+            }
+
+            return text;
+        }
+
+        private static string ToBinary(System.Numerics.BigInteger value)
+        {
+            if (value.IsZero)
+            {
+                return "0";
+            }
+
+            var digits = new System.Text.StringBuilder();
+            for (; !value.IsZero; value >>= 1)
+            {
+                digits.Insert(0, value.IsEven ? '0' : '1');
+            }
+
+            return digits.ToString();
         }
 
         private static object Evaluate(Query query)
@@ -146,7 +181,15 @@ namespace QuickInfo
                     return FixedParagraph(ex.ToString());
                 }
 
-                var outputText = output.ToString(CultureInfo.InvariantCulture);
+                // a result that is too large for a double, or that is not a number, such as 0/0
+                if (double.IsNaN(output) || double.IsInfinity(output))
+                {
+                    return null;
+                }
+
+                // A double has 15 to 17 significant digits, and the last ones are not exact:
+                // sqrt(2)^2 is 2.0000000000000004. The result is displayed with 15 digits.
+                var outputText = UnitConverter.FormatNumber(output, 15);
                 if (outputText == query.OriginalInputTrim)
                 {
                     // tautology

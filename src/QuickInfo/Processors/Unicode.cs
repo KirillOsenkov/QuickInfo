@@ -8,6 +8,7 @@ using static System.StringComparison;
 
 namespace QuickInfo
 {
+    [Processor("Unicode", Order = 50)]
     public class Unicode : IProcessor
     {
         const int MaxSymbolsToReturn = 100;
@@ -198,8 +199,10 @@ namespace QuickInfo
             int start = name.IndexOf(word, Ordinal);
             while (start != -1)
             {
+                // a word is between spaces or hyphens: POINTING is a whole word of LEFT-POINTING
                 int end = start + word.Length;
-                if ((start == 0 || name[start - 1] == ' ') && (end == name.Length || name[end] == ' '))
+                if ((start == 0 || name[start - 1] == ' ' || name[start - 1] == '-') &&
+                    (end == name.Length || name[end] == ' ' || name[end] == '-'))
                 {
                     return true;
                 }
@@ -350,7 +353,41 @@ namespace QuickInfo
                 }
             }
 
-            index = SortedSearch.CreateIndex(descriptions.Select(kvp => (kvp.Value, kvp.Key)), s => s.SplitIntoWords());
+            index = SortedSearch.CreateIndex(descriptions.Select(kvp => (kvp.Value, kvp.Key)), GetSearchWords);
+        }
+
+        /// <summary>
+        /// The words of a character name that a query can start with. A word with hyphens is found
+        /// by each of its parts as well: "pointing" finds LEFT-POINTING ANGLE BRACKET.
+        /// </summary>
+        private static IEnumerable<string> GetSearchWords(string name)
+        {
+            foreach (var word in name.SplitIntoWords())
+            {
+                yield return word;
+
+                int hyphen = word.IndexOf('-');
+                if (hyphen == -1)
+                {
+                    continue;
+                }
+
+                // The first part is found by the word itself. A part that is a number or a code
+                // point is not a word: "IDEOGRAPH-FACE" is the name of U+FACE and has nothing to do with faces.
+                bool isCodePointName = word.StartsWith("IDEOGRAPH-", Ordinal) || word.StartsWith("CHARACTER-", Ordinal);
+                if (isCodePointName)
+                {
+                    continue;
+                }
+
+                foreach (var part in word.Substring(hyphen + 1).Split('-'))
+                {
+                    if (part.Length > 1 && part.All(c => c >= 'A' && c <= 'Z'))
+                    {
+                        yield return part;
+                    }
+                }
+            }
         }
 
         private object GetResult(byte[] bytes)

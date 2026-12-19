@@ -27,6 +27,7 @@ All the answers on http://quickinfo.io are instant as-you-type results, no need 
    1. Volume: `5 gallons in m3`, `3 tsp in tbsp`, `100 ml in oz`
    1. Area: `1670 sq.ft`
    1. Fuel efficiency (`29mpg`)
+   1. Sums of values with units: `1 km + 500 m`, `2 cups + 3 tbsp`
 1. Currency: `150 EUR in USD`, `AED 952 in USD`, `100 rupees in dollars`
 1. Hex/decimal/binary (just type a number): `79`, `0x42a`, `0b101010`
 1. Ascii table `ascii`, a control code by its number, abbreviation or escape sequence: `13`, `CR`, `\r`
@@ -34,14 +35,19 @@ All the answers on http://quickinfo.io are instant as-you-type results, no need 
 1. Color conversions - convert an RGB triplet to Hex color or hex color to RGB (`23 145 175`, `#eeaaf0`); HSL, HSV, CMYK and OKLCH are displayed for every color and are read as well: `hsl(210, 50%, 40%)`, `oklch(0.6 0.15 250)`
 1. Contrast ratio of two colors and the WCAG levels that it meets: `#fff on #777`, `white on navy`
 1. Factor an integer below 2^64: `2520`, `1000000007`
-1. Generate a random Guid `guid`; paste a Guid to see its version, its time and its other formats
+1. Generate a random Guid `guid`, or several: `guid 5`; paste a Guid to see its version, its time and its other formats
 1. Random passwords: `password`, `password 32` (the web page generates them in the browser and does not send the query)
+1. Random things: `d20`, `2d6+3`, `coin`, `random 1 100`, `pick pizza, sushi, tacos`, `shuffle a b c`, `lorem 50`
 1. My IP address `ip`
-1. Math/arithmetic expressions `(24 * 365) * 4 - 1`, `22/7 - pi`, `rnd`, `Random(100)`. Expressions of numbers are calculated without rounding: `2^64`, `1 << 20`, `20!`, `0.1 + 0.2`
+1. Math/arithmetic expressions `(24 * 365) * 4 - 1`, `22/7 - pi`, `rnd`, `Random(100)`. Expressions of numbers are calculated without rounding: `2^64`, `1 << 20`, `20!`, `0.1 + 0.2`. Bits of integers: `0xFF00 and 0x0FF0`, `or`, `xor`, `not`
 1. Fractions in Unicode characters: `2/16` is ²⁄₁₆ and ⅛, `0.125` is ⅛
 1. Percentages: `15% of 80`, `20 is what % of 50`, `80 + 15%`, `% change from 50 to 60`
-1. Quick sum/average/product of a list of numbers, sort a list (separated by space or comma) `3 7 21 3 3 2 11`
+1. Quick sum/average/median/standard deviation/product of a list of numbers, sort a list (separated by space or comma) `3 7 21 3 3 2 11`
 1. Dates: `utc`, `unix time`, `1700000000`, `2024-03-01 10:00 +02:00`, `days until 2030-01-01`, `2024-03-01 to 2024-12-25`, `today + 90 days`
+1. Time zones: `3pm PST in CET`, `2026-12-25 10:00 Tokyo in Seattle`, `time in Tokyo`
+1. Cron expressions in words, with their next times: `*/5 * * * *`, `0 9 * * MON-FRI`
+1. .NET format strings: `format 1234.5 N2`, `now:yyyy-MM-dd HH:mm`, and a table of them: `format`
+1. Chinese: paste Chinese text for its words, pinyin and meanings; find a word by pinyin (`ni hao`, `pinyin shi`) or by meaning (`hello in chinese`)
 1. Unicode: type a codepoint to see what char it is: `U+2021` `\u3333`; type a word of a character name: `cherries`; paste an emoji to see its code points
 1. Text in Unicode styles: `fancy Quick Info`, `zalgo Quick Info`
 1. Text faces: `shrug`, `disapproval`, `table flip`; all of them: `smile`
@@ -53,9 +59,13 @@ All the answers on http://quickinfo.io are instant as-you-type results, no need 
 1. NATO phonetic alphabet: `nato quick`
 1. Windows error codes by number or by name: `0x80004005`, `E_FAIL`, `ERROR_ACCESS_DENIED`
 
-Type `?` for help.
+Type `?` for help, or `? color` for the help entries with a text.
 
-Press Enter or click in the empty box for the list of your last 100 queries. The list is stored in the browser and is not sent to the server.
+Press Enter or click in the empty box for the list of your last 100 queries; the Up and Down arrow keys display them one by one. The list is stored in the browser and is not sent to the server.
+
+The demo ([http://quickinfo.io/?demo](http://quickinfo.io/?demo), or type `demo`) has buttons for Previous, Pause/Play, Next and Stop, and a counter of its queries.
+
+The page has a light and a dark theme, for the setting of the system, and it can be added to the home screen of a phone.
 
 ## Search engine of the browser
 

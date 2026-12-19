@@ -145,16 +145,26 @@ namespace QuickInfo
 
         /// <summary>The number of digits after the decimal point in the number with the most of them.</summary>
         public int MaxDecimals { get; set; }
+
+        /// <summary>True if the expression has a hex number, such as 0xFF.</summary>
+        public bool HasHexNumber { get; set; }
+
+        /// <summary>True if the expression has a binary number, such as 0b1010.</summary>
+        public bool HasBinaryNumber { get; set; }
     }
 
     /// <summary>
     /// Calculates expressions of numbers, parentheses and the operators + - * / % ^ &lt;&lt; &gt;&gt; ! with
     /// integers and fractions of any size. A double has 15 to 17 significant digits, so 2^64 and
     /// 0.1 + 0.2 are not exact when they are calculated with doubles.
+    /// The bits of integers are combined with &amp; (and), | (or), xor and ~ (not).
     /// </summary>
     /// <remarks>
     /// The operators have the precedence of the GuiLabs.MathParser library, which calculates the
-    /// expressions that this class cannot: -2^2 is 4, and 2^3^2 is 2^9.
+    /// expressions that this class cannot: -2^2 is 4, and 2^3^2 is 2^9. The operators for bits
+    /// have the precedence of C: a shift is calculated before "and", then "xor", then "or".
+    /// "^" is the power and not "xor". The web page separates several queries with "|",
+    /// so there the operator is written as "or".
     /// Text that is not such an expression is not an error, the result is false.
     /// </remarks>
     public sealed class ExactExpression
@@ -184,7 +194,7 @@ namespace QuickInfo
             }
 
             var expression = new ExactExpression(text);
-            var value = expression.ParseShift();
+            var value = expression.ParseOr();
             expression.SkipWhitespace();
             if (expression.failed || value == null || expression.position != text.Length)
             {
@@ -252,6 +262,76 @@ namespace QuickInfo
             }
 
             return value;
+        }
+
+        /// <summary>
+        /// Reads a word such as "xor" if it is at the current position and no letter or digit follows it.
+        /// </summary>
+        private bool TryReadWord(string word)
+        {
+            SkipWhitespace();
+            int end = position + word.Length;
+            if (end > text.Length ||
+                string.Compare(text, position, word, 0, word.Length, StringComparison.OrdinalIgnoreCase) != 0 ||
+                (end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] == '_')))
+            {
+                return false;
+            }
+
+            position = end;
+            return true;
+        }
+
+        private delegate BigInteger BitOperation(BigInteger left, BigInteger right);
+
+        /// <summary>
+        /// Reads operands that are separated by one operator for bits, written as a character or as a word.
+        /// </summary>
+        private Rational ParseBitOperation(Func<Rational> parseOperand, string symbol, string word, BitOperation operation)
+        {
+            var left = parseOperand();
+            while (!failed)
+            {
+                // "|" and "&" once: "||" and "&&" are not operators of this class
+                bool isSymbol = symbol != null && Peek() == symbol[0] && (position + 1 >= text.Length || text[position + 1] != symbol[0]);
+                if (isSymbol)
+                {
+                    position++;
+                }
+                else if (!TryReadWord(word))
+                {
+                    break;
+                }
+
+                var right = parseOperand();
+                if (failed || !left.IsInteger || !right.IsInteger)
+                {
+                    return Fail();
+                }
+
+                result.HasOperator = true;
+                left = Checked(new Rational(operation(left.Numerator, right.Numerator)));
+            }
+
+            return left;
+        }
+
+        // or: xor (("|" | "or") xor)*
+        private Rational ParseOr()
+        {
+            return ParseBitOperation(ParseXor, "|", "or", (left, right) => left | right);
+        }
+
+        // xor: and ("xor" and)*
+        private Rational ParseXor()
+        {
+            return ParseBitOperation(ParseAnd, null, "xor", (left, right) => left ^ right);
+        }
+
+        // and: shift (("&" | "and") shift)*
+        private Rational ParseAnd()
+        {
+            return ParseBitOperation(ParseShift, "&", "and", (left, right) => left & right);
         }
 
         // shift: additive (("<<" | ">>") additive)*
@@ -453,6 +533,30 @@ namespace QuickInfo
                 return c == '+' ? operand : operand.Negate();
             }
 
+            // "~" or "not": every bit of an integer is changed, which is -x - 1
+            if (c == '~' || ((c == 'n' || c == 'N') && TryReadWord("not")))
+            {
+                if (++depth > 64)
+                {
+                    return Fail();
+                }
+
+                if (c == '~')
+                {
+                    position++;
+                }
+
+                var operand = ParseUnary();
+                depth--;
+                if (failed || !operand.IsInteger)
+                {
+                    return Fail();
+                }
+
+                result.HasOperator = true;
+                return new Rational(-operand.Numerator - 1);
+            }
+
             return ParsePostfix();
         }
 
@@ -493,7 +597,7 @@ namespace QuickInfo
                 }
 
                 position++;
-                var value = ParseShift();
+                var value = ParseOr();
                 depth--;
                 if (failed || Peek() != ')')
                 {
@@ -531,6 +635,7 @@ namespace QuickInfo
                     return Fail();
                 }
 
+                result.HasHexNumber = true;
                 return Checked(new Rational(hex));
             }
 
@@ -547,6 +652,7 @@ namespace QuickInfo
                     return Fail();
                 }
 
+                result.HasBinaryNumber = true;
                 return Checked(new Rational(binary));
             }
 

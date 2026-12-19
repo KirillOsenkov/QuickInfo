@@ -6,6 +6,7 @@ using static QuickInfo.NodeFactory;
 
 namespace QuickInfo
 {
+    [Processor("Date and time", Order = 10)]
     public class DateAndTime : IProcessor
     {
         private readonly HashSet<string> utcTriggerStrings = new HashSet<string>(StringComparer.OrdinalIgnoreCase)

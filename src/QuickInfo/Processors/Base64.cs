@@ -9,6 +9,7 @@ namespace QuickInfo
     /// <summary>
     /// "base64 Hello" encodes the UTF-8 bytes of the text, and "SGVsbG8=" is decoded.
     /// </summary>
+    [Processor("Base64", Order = 10)]
     public class Base64 : IProcessor
     {
         // Text of 8 letters is Base64 of 6 bytes, and these are seldom readable text by accident.

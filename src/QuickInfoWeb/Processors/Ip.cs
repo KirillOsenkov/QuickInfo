@@ -4,6 +4,7 @@ using static QuickInfo.NodeFactory;
 
 namespace QuickInfo
 {
+    [Processor("IP address", Order = 10)]
     public class Ip : IProcessor
     {
         private static HashSet<string> triggers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)

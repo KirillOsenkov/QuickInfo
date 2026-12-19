@@ -4,6 +4,7 @@ using static QuickInfo.NodeFactory;
 
 namespace QuickInfo
 {
+    [Processor("Percent", Order = 10)]
     public class Percent : IProcessor
     {
         // With at most 12 digits before the decimal point no result is too large for a decimal.

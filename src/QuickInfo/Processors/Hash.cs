@@ -10,6 +10,7 @@ namespace QuickInfo
     /// The hash of the UTF-8 bytes of a text: "md5 hello", "sha256 hello", "crc32 hello".
     /// "hash hello" displays all of them.
     /// </summary>
+    [Processor("Hash", Order = 10)]
     public class Hash : IProcessor
     {
         private static readonly (string name, string[] prefixes, Func<byte[], byte[]> compute)[] algorithms =

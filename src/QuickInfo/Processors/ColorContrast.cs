@@ -8,6 +8,7 @@ namespace QuickInfo
     /// <summary>
     /// The contrast ratio of two colors and the WCAG levels that it meets: "#fff on #777", "white on navy".
     /// </summary>
+    [Processor("Color contrast", Order = 10)]
     public class ColorContrast : IProcessor
     {
         private static readonly Regex pattern = new Regex(
