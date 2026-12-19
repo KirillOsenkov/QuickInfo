@@ -174,6 +174,151 @@ namespace QuickInfo.Tests
             Assert.False(dictionary.Contains("二"));
             Assert.True(dictionary.Contains("一"));
         }
+
+        private static ChineseDictionary ReadWordsOfPhrases()
+        {
+            return Read(
+                "你 你 [ni3] /you/",
+                "好 好 [hao3] /good/",
+                "好 好 [hao4] /to be fond of/",
+                "你好 你好 [ni3 hao3] /hello/",
+                "嗎 吗 [ma5] /(question particle)/",
+                "馬 马 [ma3] /horse/",
+                "號碼 号码 [hao4 ma3] /number/",
+                "把 把 [ba3] /to hold/",
+                "吧 吧 [ba5] /(modal particle)/",
+                "走 走 [zou3] /to walk/",
+                "說 说 [shuo1] /to say/",
+                "說 说 [shui4] /to persuade/",
+                "水 水 [shui3] /water/",
+                "鄂 鄂 [E4] /abbr. for Hubei/",
+                "餓 饿 [e4] /hungry/",
+                "呣 呣 [m2] /interjection/",
+                "啊 啊 [a5] /(modal particle)/",
+                "西 西 [xi1] /west/",
+                "安 安 [an1] /calm/",
+                "先 先 [xian1] /first/");
+        }
+
+        private static readonly Dictionary<string, int> frequencies = new Dictionary<string, int>
+        {
+            ["你"] = 200000,
+            ["好"] = 90000,
+            ["你好"] = 100000,
+            ["吗"] = 20000,
+            ["马"] = 19000,
+            ["号码"] = 1000,
+            ["把"] = 100000,
+            ["吧"] = 25000,
+            ["走"] = 30000,
+            ["说"] = 200000,
+            ["水"] = 30000,
+            ["鄂"] = 5000,
+            ["饿"] = 2000,
+            ["啊"] = 20000,
+            ["西"] = 5000000,
+            ["安"] = 5000000,
+            ["先"] = 5
+        };
+
+        /// <summary>
+        /// The readings of the pinyin, each as its words: "你好 吗".
+        /// </summary>
+        private static string[] Split(string pinyin)
+        {
+            return ReadWordsOfPhrases()
+                .SplitPinyin(pinyin, word => frequencies.TryGetValue(word, out int frequency) ? frequency : 0, 60000000, 4)
+                .Select(reading => string.Join(" ", reading.Select(part => part.Words[0])))
+                .ToArray();
+        }
+
+        [Fact]
+        public void PinyinIsSplitIntoWords()
+        {
+            // The reading with the more frequent words is first. 你 + 好 + 吗 is the same text as 你好 + 吗.
+            Assert.Equal(new[] { "你好 吗", "你 号码" }, Split("ni hao ma"));
+            Assert.Equal(new[] { "你好 吗", "你 号码" }, Split("nihaoma"));
+            Assert.Equal(new[] { "你好 吗", "你 号码" }, Split("Ni Hao Ma"));
+
+            Assert.Empty(Split("ni hao x"));
+            Assert.Empty(Split("hello"));
+            Assert.Empty(Split(""));
+        }
+
+        [Fact]
+        public void TonesOfPinyinAreThoseOfWord()
+        {
+            // 号码 is hao4 ma3
+            Assert.Equal(new[] { "你好 吗" }, Split("ni3 hao3 ma"));
+            Assert.Equal(new[] { "你好 吗" }, Split("nǐ hǎo ma"));
+            Assert.Equal(new[] { "你好 马", "你 号码" }, Split("ni hao ma3"));
+            Assert.Equal(new[] { "你 号码", "你 好 马" }, Split("ni hao4 ma3"));
+            Assert.Equal(new[] { "你 号码", "你 好 马" }, Split("nǐhàomǎ"));
+            Assert.Empty(Split("ni1 hao3 ma5"));
+        }
+
+        [Fact]
+        public void SyllableOfQueryIsNotSplit()
+        {
+            // "m" has no vowel and is not a word of a sentence: "ma" is not 呣 + 啊
+            Assert.Equal(new[] { "吗" }, Split("ma"));
+
+            // "xian" is one syllable in text with spaces, where "xi an" is written apart
+            Assert.Equal(new[] { "你 先" }, Split("ni xian"));
+            Assert.Equal(new[] { "你 西 安" }, Split("ni xi an"));
+            Assert.Equal(new[] { "你 西 安" }, Split("ni xi'an"));
+
+            // text without spaces is split at any letter
+            Assert.Equal(new[] { "你 西 安" }, Split("nixian"));
+        }
+
+        [Fact]
+        public void MostLikelyWordOfPinyinIsFirst()
+        {
+            // a particle at the end, and not in another place or with a tone
+            Assert.Equal(new[] { "走 吧" }, Split("zou ba"));
+            Assert.Equal(new[] { "把 走" }, Split("ba zou"));
+            Assert.Equal(new[] { "走 把" }, Split("zou ba3"));
+
+            // 说 is more frequent than 水, but "shui" is not the pinyin of its first entry
+            Assert.Equal(new[] { "水" }, Split("shui"));
+
+            // 鄂 is more frequent than 饿, but it is only a name
+            Assert.Equal(new[] { "你 饿" }, Split("ni e"));
+        }
+
+        [Fact]
+        public void PartOfPinyinHasWordsAndEntries()
+        {
+            var dictionary = ReadWordsOfPhrases();
+            IReadOnlyList<ChinesePinyinPart> GetParts(string pinyin)
+            {
+                return dictionary.SplitPinyin(pinyin, word => frequencies.TryGetValue(word, out int frequency) ? frequency : 0, 60000000, 4)[0];
+            }
+
+            // every word with the pinyin of the part, the most frequent one first
+            Assert.Equal(new[] { "吗", "马" }, GetParts("ma")[0].Words);
+
+            // with a tone, only the words with this tone
+            var parts = GetParts("ni hao4 ma5");
+            Assert.Equal(new[] { "你", "好", "吗" }, parts.Select(part => part.Words[0]));
+            Assert.Equal(new[] { "吗" }, parts[2].Words);
+
+            // the entry of 好 with the tone of the query
+            Assert.Equal(new[] { false, true }, dictionary.Lookup("好").Select(parts[1].IsPinyinOf));
+        }
+
+        [Theory]
+        [InlineData("hao", true)]
+        [InlineData("hao3", true)]
+        [InlineData("Hǎo", true)]
+        [InlineData("nihao", false)]
+        [InlineData("x", false)]
+        [InlineData("", false)]
+        public void TextIsSyllable(string text, bool expected)
+        {
+            Assert.Equal(expected, ReadWordsOfPhrases().IsSyllable(text));
+        }
     }
 
     /// <summary>

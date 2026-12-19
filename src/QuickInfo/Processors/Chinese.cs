@@ -56,6 +56,7 @@ public class Chinese : IProcessor
             return HelpTable(
                 ("我的房子很大", "Chinese text: the words, their pinyin and their meanings"),
                 ("ni hao", "Chinese word by its pinyin, also ni3 hao3 or nǐ hǎo"),
+                ("ni hao ma", "Pinyin of several words, also pinyin nihaoma"),
                 ("pinyin shi", "Characters of one syllable"),
                 ("hello in chinese", "Chinese word by its English meaning"));
         }
@@ -102,7 +103,7 @@ public class Chinese : IProcessor
         return list;
     }
 
-    private static Node CreateCard(string word, IReadOnlyList<ChineseEntry> entries, bool showAllEntries)
+    private static Node CreateCard(string word, IReadOnlyList<ChineseEntry> entries, bool showAllEntries, object footer = null)
     {
         var details = new List<object>();
 
@@ -117,6 +118,11 @@ public class Chinese : IProcessor
             {
                 AddShortEntry(details, entry);
             }
+        }
+
+        if (footer != null)
+        {
+            details.Add(footer);
         }
 
         var card = new Node
@@ -196,6 +202,10 @@ public class Chinese : IProcessor
         }
 
         string pinyin;
+
+        // the text has the word "pinyin" or tones
+        bool isMarkedAsPinyin = true;
+
         match = pinyinQuery.Match(text);
         if (match.Success)
         {
@@ -219,21 +229,176 @@ public class Chinese : IProcessor
             }
 
             pinyin = text;
+            isMarkedAsPinyin = hasTone;
         }
 
         var byPinyin = Dictionary.FindByPinyin(pinyin)
-            .OrderByDescending(GetFrequency)
+            .OrderByDescending(GetFrequencyInSpeech)
             .ThenBy(w => w.Length)
             .Take(MaxFoundWords)
             .ToArray();
 
-        return CreateCards(byPinyin, entry => ChineseDictionary.HasPinyin(entry, pinyin));
+        if (byPinyin.Length == 0)
+        {
+            // no word has this pinyin: it can be the pinyin of several words
+            return CanBePhrase(pinyin, isMarkedAsPinyin) ? FindPhrase(pinyin) : null;
+        }
+
+        var cards = CreateCards(byPinyin, entry => ChineseDictionary.HasPinyin(entry, pinyin));
+
+        // The pinyin of a word can also be the pinyin of several words: "wo shi" is 卧室 (bedroom) and 我 + 是 (I am).
+        if (CanBePhrase(pinyin, isMarkedAsPinyin))
+        {
+            var phrases = SplitPinyin(pinyin)
+                .Where(reading => reading.Count > 1)
+                .Select(GetText)
+                .Where(phrase => !byPinyin.Contains(phrase))
+                .ToArray();
+            if (phrases.Length > 0)
+            {
+                cards.Add(CreateLinks("Also: ", phrases));
+            }
+        }
+
+        return cards;
+    }
+
+    // The most readings of pinyin of several words that are displayed, and for each word
+    // the most other words with the same pinyin.
+    private const int MaxReadings = 4;
+    private const int MaxOtherWords = 8;
+
+    // English words that are also syllables of pinyin. Text of these words only, such as
+    // "you can run", is not read as pinyin.
+    private static readonly HashSet<string> englishSyllables = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "a", "an", "ban", "bang", "bin", "can", "den", "die", "fan", "gang", "gun", "ha", "hang", "he", "hen",
+        "lie", "long", "man", "me", "men", "pan", "pen", "pie", "pin", "ran", "rang", "run", "sang", "she",
+        "song", "sun", "tan", "tie", "you"
+    };
+
+    // Words of everyday speech. The frequencies of the segmenter were counted in written text, where
+    // these words are rare: 你好 has 725 and 号码 has 980, so "ni hao ma" would be read as 你 + 号码
+    // and not as 你好 + 吗. When words are found by pinyin, these words have the frequency below.
+    private static readonly HashSet<string> spokenWords = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "你好", "您好", "谢谢", "再见", "请问", "对不起", "没关系", "不客气", "早上好", "晚上好", "晚安"
+    };
+
+    private const int FrequencyOfSpokenWord = 100000;
+
+    private static int GetFrequencyInSpeech(string word)
+    {
+        int frequency = GetFrequency(word);
+        return spokenWords.Contains(word) ? System.Math.Max(frequency, FrequencyOfSpokenWord) : frequency;
+    }
+
+    /// <summary>
+    /// Returns true if the text is split into words as pinyin. Text with the word "pinyin" or
+    /// with tones always is. Without them, every word of the text has to be one syllable
+    /// ("ni hao ma"): "name date" is na me da te, and is not read as pinyin.
+    /// </summary>
+    private bool CanBePhrase(string pinyin, bool isMarkedAsPinyin)
+    {
+        if (isMarkedAsPinyin)
+        {
+            return true;
+        }
+
+        var syllables = pinyin.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        return syllables.All(Dictionary.IsSyllable) && !syllables.All(englishSyllables.Contains);
+    }
+
+    private IReadOnlyList<IReadOnlyList<ChinesePinyinPart>> SplitPinyin(string pinyin)
+    {
+        return Dictionary.SplitPinyin(pinyin, GetFrequencyInSpeech, WordDictionary.Instance.Total, MaxReadings);
+    }
+
+    // the first word of each part
+    private static string GetText(IReadOnlyList<ChinesePinyinPart> reading)
+    {
+        return string.Concat(reading.Select(part => part.Words[0]));
+    }
+
+    /// <summary>
+    /// Finds the words of pinyin that no single word has: "ni hao ma", "wo3 ai4 ni3", "pinyin nihaoma".
+    /// The most likely reading is displayed with a card for each of its words, and the other
+    /// readings as links.
+    /// </summary>
+    private object FindPhrase(string pinyin)
+    {
+        var readings = SplitPinyin(pinyin);
+        if (readings.Count == 0)
+        {
+            return null;
+        }
+
+        var parts = readings[0];
+        var words = parts.Select(p => p.Words[0]).ToArray();
+
+        // the entries of each word, the entry with the pinyin of the query first
+        var entries = parts
+            .Select(p => Dictionary.Lookup(p.Words[0]).OrderBy(e => p.IsPinyinOf(e) ? 0 : 1).ToArray())
+            .ToArray();
+
+        var list = new List<object>
+        {
+            Answer(string.Concat(words)),
+            new Node
+            {
+                Kind = NodeKinds.Paragraph,
+                Style = NodeStyles.Accent,
+                Text = string.Join(" ", entries.Select((e, i) => e.Length == 0 ? words[i] : e[0].Pinyin.Replace(" ", "")))
+            }
+        };
+
+        if (readings.Count > 1)
+        {
+            list.Add(CreateLinks("Also: ", readings.Skip(1).Select(GetText)));
+        }
+
+        for (int i = 0; i < parts.Count; i++)
+        {
+            // the other words with the pinyin of this part: 马, 妈 and 嘛 for the "ma" of 吗
+            var others = parts[i].Words
+                .Skip(1)
+                .Where(w => GetFrequency(w) > 0)
+                .Take(MaxOtherWords)
+                .ToArray();
+            var footer = others.Length > 0 ? CreateLinks("Same pinyin: ", others) : null;
+            list.Add(CreateCard(words[i], entries[i], showAllEntries: parts.Count == 1, footer));
+        }
+
+        return list;
+    }
+
+    /// <summary>
+    /// A line of words. A click on a word looks it up.
+    /// </summary>
+    private static Node CreateLinks(string label, IEnumerable<string> words)
+    {
+        var line = new List<object> { Label(label) };
+        foreach (var word in words)
+        {
+            if (line.Count > 1)
+            {
+                line.Add(Label(" "));
+            }
+
+            line.Add(SearchLink(word));
+        }
+
+        return new Node
+        {
+            Kind = NodeKinds.Paragraph,
+            List = line
+        };
     }
 
     /// <summary>
     /// A card for each word, with the entries of the word that were searched for before its other entries.
     /// </summary>
-    private object CreateCards(string[] words, Func<ChineseEntry, bool> isFoundEntry)
+    private List<object> CreateCards(string[] words, Func<ChineseEntry, bool> isFoundEntry)
     {
         if (words.Length == 0)
         {

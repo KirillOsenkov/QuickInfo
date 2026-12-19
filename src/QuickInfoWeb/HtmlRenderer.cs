@@ -346,7 +346,8 @@ namespace QuickInfo
             }
             else if (node.Style == NodeStyles.Accent)
             {
-                return "color: MediumOrchid";
+                // pinyin: one size larger than the text around it, so the tone marks are easy to read
+                return "color: MediumOrchid; font-size: larger";
             }
             else if (node.Style == NodeStyles.AsciiColumnHeaderHex || node.Style == NodeStyles.AsciiColumnHex)
             {

@@ -275,6 +275,7 @@ var terms = [
     "table flip",
     "\u6211\u7684\u623F\u5B50\u5F88\u5927",
     "ni hao",
+    "ni hao ma",
     "hello in chinese",
     "3%2B2%2F(2%2B3)",
     "base64 Hello",

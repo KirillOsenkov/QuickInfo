@@ -553,8 +553,13 @@ namespace QuickInfo.Tests
         [InlineData("men")]
         [InlineData("she")]
         [InlineData("nihao")]
+        [InlineData("nihaoma")]
+        [InlineData("you can run")]
+        [InlineData("man made")]
+        [InlineData("name date")]
         [InlineData("qwertyuiop in chinese")]
         [InlineData("pinyin xyz")]
+        [InlineData("pinyin hello")]
         [InlineData("the quick brown fox")]
         [InlineData("café")]
         [InlineData("привет")]
@@ -562,6 +567,70 @@ namespace QuickInfo.Tests
         public void TextThatIsNotChineseLookup(string query)
         {
             Assert.Null(GetChinese(query));
+        }
+
+        [Theory]
+        [InlineData("ni hao ma")]
+        [InlineData("Ni Hao Ma")]
+        [InlineData("pinyin nihaoma")]
+        [InlineData("pinyin nihao ma")]
+        public void PinyinOfSeveralWords(string query)
+        {
+            // the text, its pinyin and the other reading, then a card for each word
+            var texts = GetChinese(query);
+            Assert.StartsWith("你好吗|nǐhǎo ma|Also: |你号码|你好|nǐ hǎo|hello|hi|吗|ma|", texts);
+
+            // the other words with the pinyin of a word
+            Assert.Contains("|Same pinyin: |嘛| |马| |", texts);
+        }
+
+        [Theory]
+        [InlineData("ni3 hao3 ma5")]
+        [InlineData("ni3hao3ma5")]
+        [InlineData("nǐ hǎo ma")]
+        [InlineData("nǐhǎo ma")]
+        public void PinyinOfSeveralWordsWithTones(string query)
+        {
+            // 号码 is hào mǎ: with the tones it is not a reading
+            Assert.StartsWith("你好吗|nǐhǎo ma|你好|nǐ hǎo|hello|hi|吗|ma|", GetChinese(query));
+        }
+
+        [Theory]
+        [InlineData("wo ai ni", "我爱你|wǒ ài nǐ|")]
+        [InlineData("pinyin woaini", "我爱你|wǒ ài nǐ|")]
+        [InlineData("wo shi mei guo ren", "我是美国人|wǒ shì Měiguó rén|")]
+        [InlineData("ni chi fan le ma", "你吃饭了吗|nǐ chīfàn le ma|")]
+        [InlineData("pinyin women qu chifan", "我们去吃饭|wǒmen qù chīfàn|")]
+        [InlineData("pinyin wo qu tiananmen", "我去天安门|wǒ qù Tiānānmén|")]
+        [InlineData("pinyin lv se de", "绿色的|lǜsè de|")]
+        // the last syllable is a particle: 吧 and not the more frequent 把
+        [InlineData("wo men zou ba", "我们走吧|wǒmen zǒu ba|")]
+        [InlineData("ni ne", "你呢|nǐ ne|")]
+        // 会 is also kuài, but rarely
+        [InlineData("hen kuai", "很快|hěn kuài|")]
+        // the tones are those of one word only
+        [InlineData("tai4 gui4 le5", "太贵了|tài guì le|")]
+        [InlineData("wo3 bu4 dong3", "我不懂|wǒ bù dǒng|")]
+        [InlineData("wo3 xiang3 ni3", "我想你|wǒ xiǎng nǐ|")]
+        [InlineData("wǒ yào hē shuǐ", "我要喝水|wǒ yào hē shuǐ|")]
+        public void PinyinIsSplitIntoWords(string query, string expected)
+        {
+            Assert.StartsWith(expected, GetChinese(query));
+        }
+
+        [Fact]
+        public void PinyinOfWordCanAlsoBeSeveralWords()
+        {
+            // "wo shi" is the word 卧室, and it is also 我 and 是
+            var texts = GetChinese("wo shi");
+            Assert.StartsWith("卧室|wò shì|bedroom|", texts);
+            Assert.EndsWith("|Also: |我是", texts);
+
+            // no other reading
+            Assert.DoesNotContain("Also", GetChinese("ni hao"));
+
+            // 再见 is rare in written text, from which the frequencies are
+            Assert.StartsWith("再见|zài jiàn|", GetChinese("zai jian"));
         }
 
         [Fact]

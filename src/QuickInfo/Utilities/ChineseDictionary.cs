@@ -50,6 +50,33 @@ public sealed class ChineseEntry
 }
 
 /// <summary>
+/// One word of pinyin that was split into words: the words of the dictionary that have this pinyin.
+/// </summary>
+public sealed class ChinesePinyinPart
+{
+    private readonly Func<string, bool> isPinyin;
+
+    internal ChinesePinyinPart(IReadOnlyList<string> words, Func<string, bool> isPinyin)
+    {
+        Words = words;
+        this.isPinyin = isPinyin;
+    }
+
+    /// <summary>
+    /// The words with this pinyin, the most likely one first.
+    /// </summary>
+    public IReadOnlyList<string> Words { get; }
+
+    /// <summary>
+    /// Returns true if the entry has the pinyin of this part, with the tones that were given.
+    /// </summary>
+    public bool IsPinyinOf(ChineseEntry entry)
+    {
+        return isPinyin(entry.Pinyin);
+    }
+}
+
+/// <summary>
 /// Reads a dictionary in the CC-CEDICT format and finds the entries of a word in simplified characters.
 /// A word can have several entries (行 is xíng "to walk; OK" and háng "row; profession").
 /// They are returned with the most useful one first: by <see cref="ChineseEntryKind"/>,
@@ -167,6 +194,7 @@ public class ChineseDictionary
     // The words by their pinyin without tones and spaces ("nihao"), and by each of their
     // definitions in lower case ("hello"). Both are filled by the first query that needs them.
     private Dictionary<string, List<string>> wordsByPinyin;
+    private HashSet<string> syllables;
     private Dictionary<string, List<KeyValuePair<string, int>>> wordsByDefinition;
     private readonly object indexLock = new object();
 
@@ -192,6 +220,7 @@ public class ChineseDictionary
             }
 
             var byPinyin = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            var singleSyllables = new HashSet<string>(StringComparer.Ordinal);
             var byDefinition = new Dictionary<string, List<KeyValuePair<string, int>>>(StringComparer.Ordinal);
 
             foreach (var kvp in lines)
@@ -201,6 +230,12 @@ public class ChineseDictionary
                     var key = GetPinyinKey(line.Pinyin);
                     if (key.Length > 0)
                     {
+                        // the pinyin of a word of one character, such as "hao3", is one syllable
+                        if (kvp.Key.Length == 1 && line.Pinyin.IndexOf(' ') < 0)
+                        {
+                            singleSyllables.Add(key);
+                        }
+
                         if (!byPinyin.TryGetValue(key, out var words))
                         {
                             byPinyin.Add(key, words = new List<string>(1));
@@ -242,8 +277,9 @@ public class ChineseDictionary
             }
 
             wordsByPinyin = byPinyin;
+            syllables = singleSyllables;
 
-            // assigned last: the other field is read after this one is not null
+            // assigned last: the other fields are read after this one is not null
             wordsByDefinition = byDefinition;
         }
     }
@@ -380,6 +416,427 @@ public class ChineseDictionary
     public static bool HasPinyin(ChineseEntry entry, string pinyin)
     {
         return GetPinyinKey(entry.Pinyin) == GetPinyinKey(pinyin);
+    }
+
+    /// <summary>
+    /// Returns true if the text is the pinyin of one syllable, with or without a tone: "hao", "hao3", "hǎo".
+    /// </summary>
+    public bool IsSyllable(string text)
+    {
+        EnsureIndexes();
+        return syllables.Contains(GetPinyinKey(text));
+    }
+
+    /// <summary>
+    /// Pinyin as it is compared: the letters as in <see cref="GetPinyinKey"/>, and where a tone
+    /// or the end of a syllable is written.
+    /// </summary>
+    private sealed class ParsedPinyin
+    {
+        public string Letters;
+
+        // For each letter: the tone 1 to 5 that is written at this letter, as a mark on the letter
+        // or as a number after it, or 0.
+        public int[] Tones;
+
+        // For each letter: true if a space, an apostrophe or a tone number is written before it,
+        // which is the end of a syllable.
+        public bool[] Breaks;
+
+        /// <summary>
+        /// For each letter the tone of its syllable. A syllable without a tone has the neutral tone, 5.
+        /// Used for the pinyin of the dictionary, where the end of every syllable is written.
+        /// </summary>
+        public int[] GetTonesOfSyllables()
+        {
+            var result = new int[Letters.Length];
+            int start = 0;
+            for (int i = 1; i <= Letters.Length; i++)
+            {
+                if (i < Letters.Length && !Breaks[i])
+                {
+                    continue;
+                }
+
+                int tone = 5;
+                for (int k = start; k < i; k++)
+                {
+                    if (Tones[k] != 0)
+                    {
+                        tone = Tones[k];
+                    }
+                }
+
+                for (int k = start; k < i; k++)
+                {
+                    result[k] = tone;
+                }
+
+                start = i;
+            }
+
+            return result;
+        }
+
+        public bool IsOneSyllable
+        {
+            get
+            {
+                for (int i = 1; i < Letters.Length; i++)
+                {
+                    if (Breaks[i])
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+        }
+    }
+
+    // macron, acute accent, caron and grave accent: the marks of the tones 1 to 4
+    private const string ToneMarks = "\u0304\u0301\u030C\u0300";
+
+    private static ParsedPinyin ParsePinyin(string pinyin)
+    {
+        var letters = new StringBuilder(pinyin.Length);
+        var tones = new List<int>(pinyin.Length);
+        var breaks = new List<bool>(pinyin.Length);
+        bool isBreak = false;
+
+        foreach (char original in pinyin.Normalize(NormalizationForm.FormD))
+        {
+            char c = char.ToLowerInvariant(original);
+            if (c >= 'a' && c <= 'z')
+            {
+                letters.Append(c);
+                tones.Add(0);
+                breaks.Add(isBreak);
+                isBreak = false;
+            }
+            else if (c == ':' || c == '\u0308')
+            {
+                // "u:" and "u" with a combining diaeresis are ü
+                if (letters.Length > 0 && letters[letters.Length - 1] == 'u')
+                {
+                    letters[letters.Length - 1] = 'v';
+                }
+            }
+            else if (ToneMarks.IndexOf(c) >= 0)
+            {
+                if (letters.Length > 0)
+                {
+                    tones[letters.Length - 1] = ToneMarks.IndexOf(c) + 1;
+                }
+            }
+            else if (c >= '1' && c <= '5')
+            {
+                if (letters.Length > 0)
+                {
+                    tones[letters.Length - 1] = c - '0';
+                }
+
+                isBreak = true;
+            }
+            else
+            {
+                isBreak = true;
+            }
+        }
+
+        return new ParsedPinyin
+        {
+            Letters = letters.ToString(),
+            Tones = tones.ToArray(),
+            Breaks = breaks.ToArray()
+        };
+    }
+
+    /// <summary>
+    /// Returns true if the pinyin of a word can be the part of the query that starts at the given letter
+    /// and has the letters of the word: every tone of the query is the tone of that syllable of the word,
+    /// and every end of a syllable in the query is the end of a syllable of the word.
+    /// </summary>
+    private static bool IsMatch(ParsedPinyin query, int start, ParsedPinyin word, int[] tonesOfWord)
+    {
+        for (int k = 0; k < word.Letters.Length; k++)
+        {
+            int tone = query.Tones[start + k];
+            if (tone != 0 && tone != tonesOfWord[k])
+            {
+                return false;
+            }
+
+            if (k > 0 && query.Breaks[start + k] && !word.Breaks[k])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // The words that have the pinyin of one part of a query, the most likely one first.
+    private sealed class PinyinWords
+    {
+        public List<string> Words;
+
+        // the frequency of the first word, as it is counted for this part of the query
+        public double Frequency;
+    }
+
+    private sealed class PinyinPath
+    {
+        public double Score;
+        public int End;
+        public int RankAtEnd;
+    }
+
+    // the most letters in the pinyin of one word
+    private const int MaxLettersOfWord = 40;
+
+    // the number of ways to split the rest of the pinyin that are kept for each letter
+    private const int PathsPerLetter = 8;
+
+    /// <summary>
+    /// Splits pinyin of several words, with or without spaces and tones ("ni hao ma", "nihaoma",
+    /// "ni3 hao3 ma5"), into words of the dictionary. Pinyin without tones can be split and read
+    /// in several ways: the readings are returned with the most likely one first. The likelihood
+    /// of a reading is the product of the frequencies of its words, each divided by
+    /// <paramref name="totalFrequency"/>, so a reading of fewer and more frequent words is first.
+    /// A reading that is much less likely than the first one is left out.
+    /// Returns an empty list if the text is not pinyin of words of the dictionary.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<ChinesePinyinPart>> SplitPinyin(
+        string pinyin,
+        Func<string, int> getFrequency,
+        double totalFrequency,
+        int maxReadings)
+    {
+        var query = ParsePinyin(pinyin);
+        int length = query.Letters.Length;
+        var readings = new List<IReadOnlyList<ChinesePinyinPart>>();
+        if (length == 0)
+        {
+            return readings;
+        }
+
+        EnsureIndexes();
+
+        double logOfTotal = System.Math.Log(totalFrequency);
+        var edges = new Dictionary<(int, int), PinyinWords>();
+
+        // paths[i]: the best ways to split the letters from i to the end
+        var paths = new List<PinyinPath>[length + 1];
+        paths[length] = new List<PinyinPath> { new PinyinPath { End = length, RankAtEnd = -1 } };
+
+        // In pinyin with spaces or tone numbers, a syllable that starts with a, o or e is written
+        // apart from the syllable before it: "jia" is one syllable and not "ji" and "a".
+        // Pinyin without any of them, such as "woaini", is split at any letter.
+        bool hasBreaks = query.Breaks.Any(b => b);
+
+        for (int start = length - 1; start >= 0; start--)
+        {
+            var found = new List<PinyinPath>();
+            if (hasBreaks && start > 0 && !query.Breaks[start] && "aoe".IndexOf(query.Letters[start]) >= 0)
+            {
+                paths[start] = found;
+                continue;
+            }
+
+            for (int end = start + 1; end <= length && end - start <= MaxLettersOfWord; end++)
+            {
+                if (paths[end].Count == 0)
+                {
+                    continue;
+                }
+
+                var words = FindWordsOfPart(query, start, end, getFrequency);
+                if (words == null)
+                {
+                    continue;
+                }
+
+                edges[(start, end)] = words;
+                double score = System.Math.Log(words.Frequency + 1) - logOfTotal;
+                for (int rank = 0; rank < paths[end].Count; rank++)
+                {
+                    found.Add(new PinyinPath { Score = score + paths[end][rank].Score, End = end, RankAtEnd = rank });
+                }
+            }
+
+            paths[start] = found.OrderByDescending(p => p.Score).Take(PathsPerLetter).ToList();
+        }
+
+        // Two ways to split can be the same text: 你好 + 吗 and 你 + 好 + 吗. The first one is returned.
+        var texts = new HashSet<string>(StringComparer.Ordinal);
+        for (int rank = 0; rank < paths[0].Count && readings.Count < maxReadings; rank++)
+        {
+            if (paths[0][rank].Score < paths[0][0].Score - MaxLogOfLikelihoodRatio)
+            {
+                break;
+            }
+
+            var parts = new List<ChinesePinyinPart>();
+            int start = 0;
+            int rankAtStart = rank;
+            while (start < length)
+            {
+                var path = paths[start][rankAtStart];
+                var words = edges[(start, path.End)];
+                int startOfPart = start;
+                int lettersOfPart = path.End - start;
+
+                parts.Add(new ChinesePinyinPart(words.Words, pinyinOfEntry =>
+                {
+                    var parsed = ParsePinyin(pinyinOfEntry);
+                    return parsed.Letters.Length == lettersOfPart &&
+                        string.CompareOrdinal(parsed.Letters, 0, query.Letters, startOfPart, lettersOfPart) == 0 &&
+                        IsMatch(query, startOfPart, parsed, parsed.GetTonesOfSyllables());
+                }));
+
+                start = path.End;
+                rankAtStart = path.RankAtEnd;
+            }
+
+            if (texts.Add(string.Concat(parts.Select(p => p.Words[0]))))
+            {
+                readings.Add(parts);
+            }
+        }
+
+        return readings;
+    }
+
+    // A reading that is this many times less likely than the first one is not returned: e to the power of 7 is about 1000.
+    private const double MaxLogOfLikelihoodRatio = 7;
+
+    // The last syllable of a sentence is often a particle in the neutral tone: "ba" at the end is 吧
+    // and not the more frequent 把. The frequency of a particle at the end is multiplied by this.
+    private const int ParticleFrequencyFactor = 10;
+
+    // A word of one character that is only a name, such as 鄂 (È, another name of Hubei), is
+    // rarely the syllable of a sentence: 饿 (è, hungry) is more likely. The frequency of such
+    // a word is divided by this.
+    private const int NameFrequencyDivisor = 100;
+
+    // The frequency of a word is that of all its pronunciations together, and most of it is
+    // the frequency of the first one: 说 is mostly shuō (to say) and rarely shuì, so "shui"
+    // is more likely 水 (water). The frequency of a word for a pinyin that is not the one
+    // of its first entry is divided by this.
+    private const int OtherPinyinFrequencyDivisor = 10;
+
+    private static readonly char[] vowelsOfKey = { 'a', 'e', 'i', 'o', 'u', 'v' };
+
+    private bool IsFirstPinyin(string word, string key)
+    {
+        bool hasOtherPinyin = false;
+        for (var line = lines[word]; line != null; line = line.Next)
+        {
+            if (GetPinyinKey(line.Pinyin) != key)
+            {
+                hasOtherPinyin = true;
+                break;
+            }
+        }
+
+        if (!hasOtherPinyin)
+        {
+            return true;
+        }
+
+        var entries = Lookup(word, followReference: false);
+        return entries.Count == 0 || GetPinyinKey(entries[0].Pinyin) == key;
+    }
+
+    private PinyinWords FindWordsOfPart(ParsedPinyin query, int start, int end, Func<string, int> getFrequency)
+    {
+        var key = query.Letters.Substring(start, end - start);
+
+        // The sounds without a vowel, such as "m" and "ng", and the letters of the alphabet are
+        // not words of a sentence: "ma" is not "m" and "a".
+        if (key.IndexOfAny(vowelsOfKey) < 0 || !wordsByPinyin.TryGetValue(key, out var words))
+        {
+            return null;
+        }
+
+        // not applied to a syllable that has a tone in the query
+        bool canBeParticleAtEnd = end == query.Letters.Length && start > 0 && !HasTone(query, start, end);
+
+        var found = new List<KeyValuePair<string, double>>();
+        foreach (var word in words)
+        {
+            bool isMatch = false;
+            bool isParticle = false;
+            bool isName = true;
+
+            // a word can have lines with another pinyin: 行 is xing2 and hang2
+            for (var line = lines[word]; line != null; line = line.Next)
+            {
+                var parsed = ParsePinyin(line.Pinyin);
+                if (parsed.Letters != key)
+                {
+                    continue;
+                }
+
+                var tones = parsed.GetTonesOfSyllables();
+                if (IsMatch(query, start, parsed, tones))
+                {
+                    isMatch = true;
+                    isParticle |= tones[0] == 5 && parsed.IsOneSyllable;
+                    isName &= IsCapitalized(line.Pinyin);
+                }
+            }
+
+            if (!isMatch)
+            {
+                continue;
+            }
+
+            double frequency = getFrequency(word);
+            if (isName && word.Length == 1)
+            {
+                frequency /= NameFrequencyDivisor;
+            }
+            else if (!IsFirstPinyin(word, key))
+            {
+                frequency /= OtherPinyinFrequencyDivisor;
+            }
+
+            if (isParticle && canBeParticleAtEnd)
+            {
+                frequency *= ParticleFrequencyFactor;
+            }
+
+            found.Add(new KeyValuePair<string, double>(word, frequency));
+        }
+
+        if (found.Count == 0)
+        {
+            return null;
+        }
+
+        // OrderBy keeps the order of the dictionary for words with the same frequency
+        found = found.OrderByDescending(f => f.Value).ToList();
+        return new PinyinWords
+        {
+            Words = found.Select(f => f.Key).ToList(),
+            Frequency = found[0].Value
+        };
+    }
+
+    private static bool HasTone(ParsedPinyin query, int start, int end)
+    {
+        for (int i = start; i < end; i++)
+        {
+            if (query.Tones[i] != 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
