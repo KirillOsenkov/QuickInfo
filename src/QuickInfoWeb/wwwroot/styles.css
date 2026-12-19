@@ -286,6 +286,13 @@ a {
     color: gray;
 }
 
+/* the keywords of an emoji, under the table of a card: wrapped, so that the card is not widened */
+.keywords {
+    color: gray;
+    max-width: 340px;
+    margin-top: 6px;
+}
+
 .exception {
     border: 1px solid lightgray;
     background: lightyellow;
@@ -372,6 +379,7 @@ a {
     }
 
     .gray,
+    .keywords,
     .asciiName,
     .helpNote,
     .apiHint,

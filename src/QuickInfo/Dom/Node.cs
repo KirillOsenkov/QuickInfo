@@ -286,6 +286,9 @@ namespace QuickInfo
         public const string Preformatted = nameof(Preformatted);
         public const string ColorSample = nameof(ColorSample);
 
+        // a line of keywords under a table: gray, and wrapped so that it is not wider than a card
+        public const string Keywords = nameof(Keywords);
+
         // the annotations of a ColorSample node: CSS colors
         public const string Foreground = nameof(Foreground);
         public const string Background = nameof(Background);

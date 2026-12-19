@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using static QuickInfo.NodeFactory;
 
@@ -44,6 +45,18 @@ namespace QuickInfo
                     var name = country.displayName +","+ country.regionName;
                     result.Add(SectionHeader(name));
 
+                    // The flag is the two letters of the code as regional indicator symbols.
+                    // A click on its code points displays the flag as an emoji.
+                    var flag = EmojiDatabase.FindFlag(country.ISO3166Alpha2);
+                    string flagCodePoints = null;
+                    if (flag != null)
+                    {
+                        var sample = Answer(flag.Text);
+                        sample.Style = NodeStyles.CharSample;
+                        result.Add(sample);
+                        flagCodePoints = string.Join(" ", flag.CodePoints.Select(c => $"U+{c:X4}"));
+                    }
+
                     var officialName = country.officialName;
                     var capital = country.capital;
                     var TLD = country.TLD;
@@ -71,11 +84,19 @@ namespace QuickInfo
                 ("geonameID:", country.geonameID)
 
             };
-                    
+
+                    if (flag != null)
+                    {
+                        pairs.Add(("Flag:", flagCodePoints));
+                    }
+
                     result.Add(NameValueTable(null, right =>
                     {
                         right.Style = NodeStyles.Fixed;
-                       
+                        if (flag != null && right.Text == flagCodePoints)
+                        {
+                            right.SearchLink = flag.Text;
+                        }
                     }, entries: pairs.ToArray()));
 
                 }
@@ -144,10 +165,10 @@ namespace QuickInfo
 ("506","Costa Rica","Costa Rica","Americas","Latin America and the Caribbean","San Jose","NA",".cr","es-CR,en","Costa Rican Colon","CRC","CRI","188","CR","3624060"),
 ("385","Croatia","Croatia","Europe","Southern Europe","Zagreb","EU",".hr","hr-HR,sr","Kuna","HRK","HRV","191","HR","3202326"),
 ("53","Cuba","Cuba","Americas","Latin America and the Caribbean","Havana","NA",".cu","es-CU,pap","Cuban Peso,Peso Convertible","CUP,CUC","CUB","192","CU","3562981"),
-("599","CuraÃ§ao","CuraÃ§ao","Americas","Latin America and the Caribbean"," Willemstad","NA",".cw","nl,pap","Netherlands Antillean Guilder","ANG","CUW","531","CW","7626836"),
+("599","Curaçao","Curaçao","Americas","Latin America and the Caribbean"," Willemstad","NA",".cw","nl,pap","Netherlands Antillean Guilder","ANG","CUW","531","CW","7626836"),
 ("357","Cyprus","Cyprus","Asia","Western Asia","Nicosia","EU",".cy","el-CY,tr-CY,en","Euro","EUR","CYP","196","CY","146669"),
 ("420","Czechia","Czechia","Europe","Eastern Europe","Prague","EU",".cz","cs,sk","Czech Koruna","CZK","CZE","203","CZ","3077311"),
-("225","CÃ´te dâ€™Ivoire","CÃ´te d'Ivoire","Africa","Sub-Saharan Africa","Yamoussoukro","AF",".ci","fr-CI","CFA Franc BCEAO","XOF","CIV","384","CI","2287781"),
+("225","Côte d’Ivoire","Côte d'Ivoire","Africa","Sub-Saharan Africa","Yamoussoukro","AF",".ci","fr-CI","CFA Franc BCEAO","XOF","CIV","384","CI","2287781"),
 ("850","North Korea","Democratic People's Republic of Korea","Asia","Eastern Asia","Pyongyang","AS",".kp","ko-KP","North Korean Won","KPW","PRK","408","KP","1873107"),
 ("243","Congo - Kinshasa","Democratic Republic of the Congo","Africa","Sub-Saharan Africa","Kinshasa","AF",".cd","fr-CD,ln,ktu,kg,sw,lua","Congolese Franc","CDF","COD","180","CD","203312"),
 ("45","Denmark","Denmark","Europe","Northern Europe","Copenhagen","EU",".dk","da-DK,en,fo,de-DK","Danish Krone","DKK","DNK","208","DK","2623032"),
@@ -269,8 +290,8 @@ namespace QuickInfo
 ("40","Romania","Romania","Europe","Eastern Europe","Bucharest","EU",".ro","ro,hu,rom","Romanian Leu","RON","ROU","642","RO","798549"),
 ("7","Russia","Russian Federation","Europe","Eastern Europe","Moscow","EU",".ru","ru,tt,xal,cau,ady,kv,ce,tyv,cv,udm,tut,mns,bua,myv,mdf,chm,ba,inh,tut,kbd,krc,av,sah,nog","Russian Ruble","RUB","RUS","643","RU","2017370"),
 ("250","Rwanda","Rwanda","Africa","Sub-Saharan Africa","Kigali","AF",".rw","rw,en-RW,fr-RW,sw","Rwanda Franc","RWF","RWA","646","RW","49518"),
-("262","RÃ©union","RÃ©union","Africa","Sub-Saharan Africa","Saint-Denis","AF",".re","fr-RE","Euro","EUR","REU","638","RE","935317"),
-("590","St. BarthÃ©lemy","Saint BarthÃ©lemy","Americas","Latin America and the Caribbean","Gustavia","NA",".gp","fr","Euro","EUR","BLM","652","BL","3578476"),
+("262","Réunion","Réunion","Africa","Sub-Saharan Africa","Saint-Denis","AF",".re","fr-RE","Euro","EUR","REU","638","RE","935317"),
+("590","St. Barthélemy","Saint Barthélemy","Americas","Latin America and the Caribbean","Gustavia","NA",".gp","fr","Euro","EUR","BLM","652","BL","3578476"),
 ("290","St. Helena","Saint Helena","Africa","Sub-Saharan Africa","Jamestown","AF",".sh","en-SH","Saint Helena Pound","SHP","SHN","654","SH","3370751"),
 ("1-869","St. Kitts & Nevis","Saint Kitts and Nevis","Americas","Latin America and the Caribbean","Basseterre","NA",".kn","en-KN","East Caribbean Dollar","XCD","KNA","659","KN","3575174"),
 ("1-758","St. Lucia","Saint Lucia","Americas","Latin America and the Caribbean","Castries","NA",".lc","en-LC","East Caribbean Dollar","XCD","LCA","662","LC","3576468"),
@@ -279,7 +300,7 @@ namespace QuickInfo
 ("1-784","St. Vincent & Grenadines","Saint Vincent and the Grenadines","Americas","Latin America and the Caribbean","Kingstown","NA",".vc","en-VC,fr","East Caribbean Dollar","XCD","VCT","670","VC","3577815"),
 ("685","Samoa","Samoa","Oceania","Polynesia","Apia","OC",".ws","sm,en-WS","Tala","WST","WSM","882","WS","4034894"),
 ("378","San Marino","San Marino","Europe","Southern Europe","San Marino","EU",".sm","it-SM","Euro","EUR","SMR","674","SM","3168068"),
-("239","SÃ£o TomÃ© & PrÃ­ncipe","Sao Tome and Principe","Africa","Sub-Saharan Africa","Sao Tome","AF",".st","pt-ST","Dobra","STN","STP","678","ST","2410758"),
+("239","São Tomé & Príncipe","Sao Tome and Principe","Africa","Sub-Saharan Africa","Sao Tome","AF",".st","pt-ST","Dobra","STN","STP","678","ST","2410758"),
 ("","","Sark","Europe","Northern Europe","","","","","","","","","",""),
 ("966","Saudi Arabia","Saudi Arabia","Asia","Western Asia","Riyadh","AS",".sa","ar-SA","Saudi Riyal","SAR","SAU","682","SA","102358"),
 ("221","Senegal","Senegal","Africa","Sub-Saharan Africa","Dakar","AF",".sn","fr-SN,wo,fuc,mnk","CFA Franc BCEAO","XOF","SEN","686","SN","2245662"),
@@ -311,7 +332,7 @@ namespace QuickInfo
 ("670","Timor-Leste","Timor-Leste","Asia","South-eastern Asia","Dili","OC",".tl","tet,pt-TL,id,en","US Dollar","USD","TLS","626","TL","1966436"),
 ("228","Togo","Togo","Africa","Sub-Saharan Africa","Lome","AF",".tg","fr-TG,ee,hna,kbp,dag,ha","CFA Franc BCEAO","XOF","TGO","768","TG","2363686"),
 ("690","Tokelau","Tokelau","Oceania","Polynesia","","OC",".tk","tkl,en-TK","New Zealand Dollar","NZD","TKL","772","TK","4031074"),
-("676","Tonga","Tonga","Oceania","Polynesia","Nuku'alofa","OC",".to","to,en-TO","Paâ€™anga","TOP","TON","776","TO","4032283"),
+("676","Tonga","Tonga","Oceania","Polynesia","Nuku'alofa","OC",".to","to,en-TO","Pa’anga","TOP","TON","776","TO","4032283"),
 ("1-868","Trinidad & Tobago","Trinidad and Tobago","Americas","Latin America and the Caribbean","Port of Spain","NA",".tt","en-TT,hns,fr,es,zh","Trinidad and Tobago Dollar","TTD","TTO","780","TT","3573591"),
 ("216","Tunisia","Tunisia","Africa","Northern Africa","Tunis","AF",".tn","ar-TN,fr","Tunisian Dinar","TND","TUN","788","TN","2464461"),
 ("90","Turkey","Turkey","Asia","Western Asia","Ankara","AS",".tr","tr-TR,ku,diq,az,av","Turkish Lira","TRY","TUR","792","TR","298795"),
@@ -329,7 +350,7 @@ namespace QuickInfo
 ("598","Uruguay","Uruguay","Americas","Latin America and the Caribbean","Montevideo","SA",".uy","es-UY","Peso Uruguayo","UYU","URY","858","UY","3439705"),
 ("998","Uzbekistan","Uzbekistan","Asia","Central Asia","Tashkent","AS",".uz","uz,ru,tg","Uzbekistan Sum","UZS","UZB","860","UZ","1512440"),
 ("678","Vanuatu","Vanuatu","Oceania","Melanesia","Port Vila","OC",".vu","bi,en-VU,fr-VU","Vatu","VUV","VUT","548","VU","2134431"),
-("58","Venezuela","Venezuela (Bolivarian Republic of)","Americas","Latin America and the Caribbean","Caracas","SA",".ve","es-VE","BolÃ­var","VES","VEN","862","VE","3625428"),
+("58","Venezuela","Venezuela (Bolivarian Republic of)","Americas","Latin America and the Caribbean","Caracas","SA",".ve","es-VE","Bolívar","VES","VEN","862","VE","3625428"),
 ("84","Vietnam","Viet Nam","Asia","South-eastern Asia","Hanoi","AS",".vn","vi,en,fr,zh,km","Dong","VND","VNM","704","VN","1562822"),
 ("681","Wallis & Futuna","Wallis and Futuna Islands","Oceania","Polynesia","Mata Utu","OC",".wf","wls,fud,fr-WF","CFP Franc","XPF","WLF","876","WF","4034749"),
 ("212","Western Sahara","Western Sahara","Africa","Northern Africa","El-Aaiun","AF",".eh","ar,mey","Moroccan Dirham","MAD","ESH","732","EH","2461445"),

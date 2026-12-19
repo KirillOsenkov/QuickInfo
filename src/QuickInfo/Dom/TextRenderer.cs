@@ -176,7 +176,8 @@ namespace QuickInfo
         private static string JoinInline(IEnumerable<object> list, string separator)
         {
             // the cells of a row are separated by tabs, and the parts of a cell by spaces
-            return string.Join(separator, list.Select(child => GetInlineText(child, " ")).Where(text => text.Length > 0));
+            // a part that is only a space separates two links on a page
+            return string.Join(separator, list.Select(child => GetInlineText(child, " ")).Where(text => !string.IsNullOrWhiteSpace(text)));
         }
     }
 }

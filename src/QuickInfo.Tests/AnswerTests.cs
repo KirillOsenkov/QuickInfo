@@ -970,9 +970,11 @@ namespace QuickInfo.Tests
         [InlineData("unicode heart")]
         public void NamesWithWholeWordAreBeforeNamesWithStartOfWord(string query)
         {
-            var word = query.Split(' ').Last().ToUpperInvariant();
+            // The names of characters are in upper case, and the names of emoji of several code points,
+            // such as "black cat" and "couple with heart: woman, man", are in lower case.
+            var word = query.Split(' ').Last();
             var names = GetNames(query);
-            bool hasWholeWord(string name) => name.Split(' ', '-').Contains(word);
+            bool hasWholeWord(string name) => name.Split(' ', '-', ':', ',').Contains(word, StringComparer.OrdinalIgnoreCase);
 
             // "HEART" is a whole word of "HEAVY BLACK HEART", and "HEARTS" in "BLACK HEART SUIT" is not there
             Assert.True(hasWholeWord(names[0]), names[0]);
@@ -986,13 +988,15 @@ namespace QuickInfo.Tests
         [Fact]
         public void EmojiOfSeveralCodePointsIsListed()
         {
-            // a face palm, a skin tone, a zero width joiner, a male sign and a variation selector
+            // the name of the emoji, and then a face palm, a skin tone, a zero width joiner, a male sign and a variation selector
             var names = GetNames("\U0001F926\U0001F3FE\u200D\u2642\uFE0F");
-            Assert.Equal(new[] { "FACE PALM", "EMOJI MODIFIER FITZPATRICK TYPE-5", "ZERO WIDTH JOINER", "MALE SIGN", "VARIATION SELECTOR-16" }, names);
+            Assert.Equal(new[] { "man facepalming: medium-dark skin tone", "FACE PALM", "EMOJI MODIFIER FITZPATRICK TYPE-5", "ZERO WIDTH JOINER", "MALE SIGN", "VARIATION SELECTOR-16" }, names);
 
             // the flag of the United States is two regional indicator symbols
             names = GetNames("\U0001F1FA\U0001F1F8");
-            Assert.Equal(new[] { "REGIONAL INDICATOR SYMBOL LETTER U", "REGIONAL INDICATOR SYMBOL LETTER S" }, names);
+            Assert.Equal(new[] { "flag: United States", "REGIONAL INDICATOR SYMBOL LETTER U", "REGIONAL INDICATOR SYMBOL LETTER S" }, names);
+
+            // two symbols that are not an emoji have no name
 
             Assert.Equal(new[] { "RIGHTWARDS ARROW", "LEFTWARDS ARROW" }, GetNames(" \u2192\u2190 "));
         }

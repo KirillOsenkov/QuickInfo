@@ -29,6 +29,8 @@ namespace QuickInfo
                 return HelpTable(
                     ("unicode", "Display all Unicode blocks"),
                     ("cherries", "Lookup a unicode char/emoji"),
+                    ("lime", "Emoji by name or keyword: phoenix, citrus, flag ukraine"),
+                    ("emoji", "Emoji groups, also emoji food-fruit, emoji lol"),
                     ("\\U0001F352", "Lookup char"),
                     ("\\U0001F347 \\U0001F352", "Lookup multiple chars"),
                     ("🍒", "Show char info"),
@@ -65,16 +67,36 @@ namespace QuickInfo
             // An emoji of several code points, or another short text of symbols:
             // the text itself, and each of its code points.
             var symbols = input.Trim();
-            if (IsSymbolSequence(symbols))
+            var emoji = EmojiDatabase.Find(symbols);
+            if (emoji != null && emoji.CodePoint != -1 && symbols.EnumerateCodePoints().Length == 1)
             {
-                var sample = Answer(symbols);
-                sample.Style = NodeStyles.CharSample;
-                return new List<object> { sample, GetResult(symbols) };
+                // one code point with spaces around it
+                return GetResult(emoji.CodePoint, useCard: false);
+            }
+
+            // A keycap starts with a digit, so it is an emoji but not a text of symbols.
+            if (emoji != null || IsSymbolSequence(symbols))
+            {
+                return GetSequenceResult(symbols, emoji);
             }
 
             if (string.Equals(input, "Unicode", StringComparison.OrdinalIgnoreCase))
             {
                 return HorizontalList(blocks.Select(b => SearchLink(b.Name)).ToArray());
+            }
+
+            if (string.Equals(symbols, EmojiPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return ListEmojiGroups();
+            }
+
+            if (symbols.StartsWith(EmojiPrefix + " ", StringComparison.OrdinalIgnoreCase))
+            {
+                var found = FindEmoji(symbols.Substring(EmojiPrefix.Length + 1));
+                if (found != null)
+                {
+                    return found;
+                }
             }
 
             var prefix = query.TryGetStructure<Prefix>();
@@ -150,20 +172,18 @@ namespace QuickInfo
                 return ListBlock(match);
             }
 
-            var words = input.SplitIntoWords();
-            var positions = SortedSearch.FindItems(index, words, t => t.Item1, t => t.Item2);
-            if (positions.Any())
+            var hits = FindCharactersAndEmoji(input);
+            if (hits.Count == 1 && hits[0].Emoji != null)
             {
-                bool useCard = positions.Count() > 1;
-                var upperCaseWords = words.Select(w => w.ToUpperInvariant()).ToArray();
+                return GetSequenceResult(hits[0].Emoji.Text, hits[0].Emoji);
+            }
 
-                // Names that have each word of the input as a whole word are first,
-                // then the names that have words that start with the words of the input.
-                var characters = positions
-                    .OrderBy(i => HasWholeWords(descriptions[i], upperCaseWords) ? 0 : 1)
-                    .ThenBy(i => i)
+            if (hits.Count > 0)
+            {
+                bool useCard = hits.Count > 1;
+                var characters = hits
                     .Take(MaxSymbolsToReturn)
-                    .Select(i => GetResult(i, useCard))
+                    .Select(hit => hit.Emoji != null ? GetEmojiCard(hit.Emoji) : GetResult(hit.CodePoint, useCard))
                     .ToArray();
 
                 return HorizontalList(characters);
@@ -176,6 +196,232 @@ namespace QuickInfo
             }
 
             return null;
+        }
+
+        private const string EmojiPrefix = "emoji";
+
+        /// <summary>
+        /// A character or an emoji of several code points that was found by its name or by a keyword.
+        /// </summary>
+        private struct Hit
+        {
+            public int Rank;
+
+            // the character, or the first code point of the emoji
+            public int CodePoint;
+
+            // null for a character, also for a character that is an emoji of one code point
+            public EmojiInfo Emoji;
+        }
+
+        /// <summary>
+        /// Finds the characters whose names have the words of the input, and the emoji that have them
+        /// in their names or keywords. The order is: the name that is the input; the names that have
+        /// each word of the input as a whole word; the emoji that have each word as a whole keyword;
+        /// the names that have words that start with the words of the input; and then the emoji that
+        /// have such words in their keywords or in the name of their group.
+        /// </summary>
+        private List<Hit> FindCharactersAndEmoji(string input)
+        {
+            var hits = new Dictionary<string, Hit>(StringComparer.Ordinal);
+
+            var words = input.SplitIntoWords();
+            var upperCaseWords = words.Select(w => w.ToUpperInvariant()).ToArray();
+            var upperCaseInput = string.Join(" ", upperCaseWords);
+            foreach (int codePoint in SortedSearch.FindItems(index, words, t => t.Item1, t => t.Item2))
+            {
+                var name = descriptions[codePoint];
+                hits[char.ConvertFromUtf32(codePoint)] = new Hit
+                {
+                    Rank = name == upperCaseInput ? EmojiMatch.Name :
+                        HasWholeWords(name, upperCaseWords) ? EmojiMatch.WordsOfName :
+                        EmojiMatch.StartOfWordsOfName,
+                    CodePoint = codePoint
+                };
+            }
+
+            foreach (var match in EmojiDatabase.Search(input))
+            {
+                var emoji = match.Emoji;
+                if (emoji.CodePoint == -1)
+                {
+                    hits[emoji.Text] = new Hit { Rank = match.Rank, CodePoint = emoji.CodePoints[0], Emoji = emoji };
+                    continue;
+                }
+
+                // An emoji of one code point is displayed as the character. U+2764 HEAVY BLACK HEART
+                // is found by "heart" as a character and by "red" as the emoji "red heart".
+                var key = char.ConvertFromUtf32(emoji.CodePoint);
+                if (!hits.TryGetValue(key, out var hit) || match.Rank < hit.Rank)
+                {
+                    hits[key] = new Hit { Rank = match.Rank, CodePoint = emoji.CodePoint };
+                }
+            }
+
+            return hits.Values
+                .OrderBy(hit => hit.Rank)
+                .ThenBy(hit => hit.CodePoint)
+                .ThenBy(hit => hit.Emoji == null ? -1 : hit.Emoji.Order)
+                .ToList();
+        }
+
+        /// <summary>
+        /// The emoji of a group or of a subgroup ("emoji food-fruit"), or the emoji that are
+        /// found by their names and keywords ("emoji lol"). Characters that are not emoji are left out.
+        /// </summary>
+        private object FindEmoji(string text)
+        {
+            // The skin tones of the people of a group are left out: there are five or more for each person.
+            var group = EmojiDatabase.FindGroup(text);
+            var found = group != null
+                ? group.Where(e => !e.HasSkinTone).ToArray()
+                : EmojiDatabase.Search(text).Select(m => m.Emoji).Take(MaxSymbolsToReturn).ToArray();
+            if (found.Length == 0)
+            {
+                return null;
+            }
+
+            if (found.Length == 1)
+            {
+                var emoji = found[0];
+                return emoji.CodePoint != -1 ? GetResult(emoji.CodePoint, useCard: false) : GetSequenceResult(emoji.Text, emoji);
+            }
+
+            return HorizontalList(found.Select(e => e.CodePoint != -1 ? GetResult(e.CodePoint) : GetEmojiCard(e)).ToArray());
+        }
+
+        /// <summary>
+        /// The groups of emoji, each with its subgroups. A click on a name lists the emoji.
+        /// </summary>
+        private static object ListEmojiGroups()
+        {
+            var rows = new List<object>();
+            foreach (var group in EmojiDatabase.Groups)
+            {
+                var subgroups = new List<object>();
+                foreach (var subgroup in group.Subgroups)
+                {
+                    if (subgroups.Count > 0)
+                    {
+                        subgroups.Add(Label(" "));
+                    }
+
+                    subgroups.Add(new Node { Text = subgroup, SearchLink = EmojiPrefix + " " + subgroup });
+                }
+
+                rows.Add(new Node
+                {
+                    Kind = NodeKinds.Row,
+                    List = new object[]
+                    {
+                        new Node { Kind = NodeKinds.Cell, Text = group.Name, SearchLink = EmojiPrefix + " " + group.Name },
+                        new Node { Kind = NodeKinds.Cell, List = subgroups }
+                    }
+                });
+            }
+
+            int count = EmojiDatabase.All.Count(e => !e.HasSkinTone && !e.IsComponent);
+            return new List<object>
+            {
+                Answer($"Emoji {EmojiDatabase.Version}"),
+                Label($"{count.ToString("N0", CultureInfo.InvariantCulture)} emoji in {EmojiDatabase.Groups.Count} groups, and their skin tones"),
+                new Node { Kind = NodeKinds.Table, List = rows }
+            };
+        }
+
+        /// <summary>
+        /// A text of several code points: the text itself, the name of the emoji if the text
+        /// is an emoji, and each of the code points.
+        /// </summary>
+        private object GetSequenceResult(string text, EmojiInfo emoji)
+        {
+            var sample = Answer(text);
+            sample.Style = NodeStyles.CharSample;
+            var result = new List<object> { sample };
+            if (emoji != null)
+            {
+                result.Add(Answer(emoji.Name));
+                result.Add(GetEmojiTable(emoji, text, isCard: false));
+                AddKeywords(result, emoji);
+            }
+
+            result.Add(GetResult(text));
+            return result;
+        }
+
+        /// <summary>
+        /// A card for an emoji of several code points. A click on the code points displays each of them.
+        /// </summary>
+        private static Node GetEmojiCard(EmojiInfo emoji)
+        {
+            var sample = Answer(emoji.Text);
+            sample.Style = NodeStyles.CharSample;
+            var list = new List<object>
+            {
+                sample,
+                Answer(emoji.Name),
+                GetEmojiTable(emoji, emoji.Text, isCard: true)
+            };
+            AddKeywords(list, emoji);
+
+            return new Node
+            {
+                Text = "Emoji",
+                Style = NodeStyles.Card,
+                List = list
+            };
+        }
+
+        private static Node GetEmojiTable(EmojiInfo emoji, string text, bool isCard)
+        {
+            var codePoints = text.EnumerateCodePoints();
+            var codePointsText = string.Join(" ", codePoints.Select(c => $"U+{c:X4}"));
+            var group = GetGroupText(emoji);
+            var pairs = new List<(string, string)>
+            {
+                ("Code points:", codePointsText),
+                ("Group:", group),
+                ("Added in:", "Emoji " + emoji.EmojiVersion)
+            };
+
+            // The escape and the bytes of a family are several times as wide as the rest of a card.
+            if (!isCard)
+            {
+                pairs.Add(("Escape:", string.Concat(codePoints.Select(GetEscapeString))));
+                pairs.Add(("UTF-8:", GetUtf8(text)));
+            }
+
+            return NameValueTable(null, right =>
+            {
+                right.Style = NodeStyles.Fixed;
+                if (right.Text == group)
+                {
+                    right.SearchLink = GetGroupLink(emoji);
+                }
+                else if (isCard && right.Text == codePointsText)
+                {
+                    right.SearchLink = emoji.Text;
+                }
+            }, entries: pairs.ToArray());
+        }
+
+        private static string GetGroupText(EmojiInfo emoji) => emoji.Group + ", " + emoji.Subgroup;
+
+        private static string GetGroupLink(EmojiInfo emoji) => EmojiPrefix + " " + emoji.Subgroup;
+
+        private static void AddKeywords(List<object> list, EmojiInfo emoji)
+        {
+            if (emoji.Keywords.Count == 0)
+            {
+                return;
+            }
+
+            list.Add(new Node
+            {
+                Kind = NodeKinds.Paragraph,
+                Style = NodeStyles.Keywords,
+                Text = "Keywords: " + string.Join(", ", emoji.Keywords)
+            });
         }
 
         /// <summary>
@@ -463,6 +709,17 @@ namespace QuickInfo
                 pairs.Add(("HTML:", "&" + entityName + ";"));
             }
 
+            var emoji = EmojiDatabase.Find(value);
+            string group = null;
+            if (emoji != null)
+            {
+                // The emoji form of a character that also has a text form is the character and a
+                // variation selector: U+2764 HEAVY BLACK HEART and U+FE0F are the emoji "red heart".
+                pairs.Add(("Emoji:", emoji.Text == text ? emoji.Name : emoji.Text + " " + emoji.Name));
+                group = GetGroupText(emoji);
+                pairs.Add(("Group:", group));
+            }
+
             result.Add(NameValueTable(null, right =>
             {
                 right.Style = NodeStyles.Fixed;
@@ -470,7 +727,16 @@ namespace QuickInfo
                 {
                     right.SearchLink = block.Name;
                 }
+                else if (group != null && right.Text == group)
+                {
+                    right.SearchLink = GetGroupLink(emoji);
+                }
             }, entries: pairs.ToArray()));
+
+            if (emoji != null)
+            {
+                AddKeywords(result, emoji);
+            }
 
             if (!useCard)
             {

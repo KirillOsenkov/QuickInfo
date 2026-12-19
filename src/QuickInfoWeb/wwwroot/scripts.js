@@ -265,6 +265,8 @@ var terms = [
     "lorem 30",
     "ascii",
     "cake",
+    "lime",
+    "pirate flag",
     "eta",
     "\\U0001F352",
     "F0 9F 8D 87",

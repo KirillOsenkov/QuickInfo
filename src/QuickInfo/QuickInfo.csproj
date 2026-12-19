@@ -27,6 +27,9 @@
     <EmbeddedResource Include="Resources\Unicode\Blocks.txt" LogicalName="QuickInfo.Unicode.Blocks.txt" />
     <EmbeddedResource Include="Resources\Unicode\DerivedGeneralCategory.txt" LogicalName="QuickInfo.Unicode.DerivedGeneralCategory.txt" />
     <EmbeddedResource Include="Resources\Unicode\DerivedName.txt" LogicalName="QuickInfo.Unicode.DerivedName.txt" />
+    <!-- The emoji with their names and groups, and their English keywords from CLDR, read by EmojiDatabase.cs. -->
+    <EmbeddedResource Include="Resources\Unicode\emoji-test.txt" LogicalName="QuickInfo.Unicode.emoji-test.txt" />
+    <EmbeddedResource Include="Resources\Unicode\annotations\en.xml" LogicalName="QuickInfo.Unicode.annotations.en.xml" />
   </ItemGroup>
 
   <PropertyGroup>

@@ -322,6 +322,10 @@ namespace QuickInfo
             {
                 return "asciiName";
             }
+            else if (node.Style == NodeStyles.Keywords)
+            {
+                return "keywords";
+            }
 
             return null;
         }

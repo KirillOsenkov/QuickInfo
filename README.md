@@ -49,6 +49,7 @@ All the answers on http://quickinfo.io are instant as-you-type results, no need 
 1. .NET format strings: `format 1234.5 N2`, `now:yyyy-MM-dd HH:mm`, and a table of them: `format`
 1. Chinese: paste Chinese text for its words, pinyin and meanings; find a word by pinyin (`ni hao`, `pinyin shi`) or by meaning (`hello in chinese`); pinyin of several words (`ni hao ma`, `wo3 ai4 ni3`, `pinyin nihaoma`) is split into words, with the most likely reading first
 1. Unicode: type a codepoint to see what char it is: `U+2021` `\u3333`; type a word of a character name: `cherries`; paste an emoji to see its code points
+1. Emoji by name or keyword, including the emoji that are sequences of several code points: `lime`, `phoenix`, `polar bear`, `flag ukraine`, `citrus`, `lol`; `emoji` lists the groups, `emoji food-fruit` lists a group, `emoji lol` finds emoji only
 1. Text in Unicode styles: `fancy Quick Info`, `zalgo Quick Info`
 1. Text faces: `shrug`, `disapproval`, `table flip`; all of them: `smile`
 1. Url decode: `2%20%2B%203` shows the original string (fun exercise: `2%2525252520%252525252B%25252525205`)

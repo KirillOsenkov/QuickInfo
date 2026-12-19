@@ -423,6 +423,37 @@ namespace QuickInfo.Tests
             Assert.Null(Get<RandomThings>(query));
         }
 
+        [Theory]
+        [InlineData("Ukraine", "Ukraine,Europe", "\U0001F1FA\U0001F1E6", "U+1F1FA U+1F1E6")]
+        [InlineData("ukraine", "Ukraine,Europe", "\U0001F1FA\U0001F1E6", "U+1F1FA U+1F1E6")]
+        // the calling code
+        [InlineData("380", "Ukraine,Europe", "\U0001F1FA\U0001F1E6", "U+1F1FA U+1F1E6")]
+        [InlineData("US", "US,Americas", "\U0001F1FA\U0001F1F8", "U+1F1FA U+1F1F8")]
+        [InlineData("UK", "UK,Europe", "\U0001F1EC\U0001F1E7", "U+1F1EC U+1F1E7")]
+        [InlineData("New Zealand", "New Zealand,Oceania", "\U0001F1F3\U0001F1FF", "U+1F1F3 U+1F1FF")]
+        [InlineData("Curaçao", "Curaçao,Americas", "\U0001F1E8\U0001F1FC", "U+1F1E8 U+1F1FC")]
+        public void CountryHasFlag(string query, string header, string flag, string codePoints)
+        {
+            var texts = Get<CountryCodes>(query);
+            Assert.StartsWith(header + "|" + flag + "|officialName:|", texts);
+            Assert.EndsWith("|Flag:|" + codePoints, texts);
+
+            // a click on the code points displays the flag as an emoji
+            var nodes = new List<Node>();
+            CollectNodes(new CountryCodes().GetResult(new Query(query)), nodes);
+            Assert.Contains(nodes, n => n.Style == NodeStyles.CharSample && n.Text == flag);
+            Assert.Contains(nodes, n => n.Text == codePoints && n.SearchLink == flag);
+        }
+
+        [Theory]
+        [InlineData("Narnia")]
+        [InlineData("color")]
+        [InlineData("")]
+        public void TextThatIsNotCountry(string query)
+        {
+            Assert.Null(Get<CountryCodes>(query));
+        }
+
         [Fact]
         public void SeveralGuids()
         {
