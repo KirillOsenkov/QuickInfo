@@ -35,9 +35,68 @@ namespace QuickInfo
             structureParsers.Add(structureParser);
         }
 
+        // A parser calls Parse again for parts of its input, and an input such as "mmmmmmmm"
+        // can be split into parts in a number of ways that is exponential in its length.
+        // The parts are the same strings again and again, so the result for each string
+        // is stored for the duration of the outermost Parse call.
+        [ThreadStatic]
+        private static ParseState parseState;
+
+        // The number of nested Parse calls is limited so that a long input cannot
+        // use up the stack. "1 + 2 + 3" needs one level for each operator, and one level
+        // is five stack frames. 64 levels fit in a thread stack of 256 KB.
+        private const int MaxDepth = 64;
+
+        private sealed class ParseState
+        {
+            public readonly Dictionary<string, object> Results = new Dictionary<string, object>(StringComparer.Ordinal);
+            public int Depth;
+            public bool HasRandomResult;
+        }
+
         public static object Parse(string input)
         {
-            return Instance.ParseWorker(input);
+            if (parseState != null)
+            {
+                return Instance.ParseWorker(input, parseState);
+            }
+
+            parseState = new ParseState();
+            try
+            {
+                return Instance.ParseWorker(input, parseState);
+            }
+            finally
+            {
+                parseState = null;
+            }
+        }
+
+        /// <summary>
+        /// Called by a parser whose result differs from call to call for the same input.
+        /// Such a result, and every result that contains it, is not stored for reuse.
+        /// </summary>
+        internal static void MarkResultAsRandom()
+        {
+            if (parseState != null)
+            {
+                parseState.HasRandomResult = true;
+            }
+        }
+
+        /// <summary>
+        /// Returns true if the input was read as a <typeparamref name="T"/>, and false if
+        /// <see cref="TryGetStructure{T}"/> has to convert another structure to it.
+        /// "1e3" is read as a Double (and as the hex Integer 0x1E3), "1e" is read as an Integer only.
+        /// </summary>
+        public static bool IsReadAs<T>(object instance)
+        {
+            if (instance is T)
+            {
+                return true;
+            }
+
+            return instance is IEnumerable<object> alternatives && alternatives.OfType<T>().Any();
         }
 
         public static T TryGetStructure<T>(object instance)
@@ -88,6 +147,17 @@ namespace QuickInfo
             IEnumerable<object> list = instance as IEnumerable<object>;
             if (list != null)
             {
+                // The list has the alternative readings of one input. "1e3" is read as the hex
+                // integer 0x1E3 and as the double 1000: a reading of the requested type is
+                // returned before a reading that has to be converted to it.
+                foreach (var item in list)
+                {
+                    if (item is T exactMatch)
+                    {
+                        return exactMatch;
+                    }
+                }
+
                 foreach (var item in list)
                 {
                     var structure = TryGetStructure<T>(item);
@@ -101,13 +171,13 @@ namespace QuickInfo
             var integer = instance as Integer;
             if (integer != null && typeof(T) == typeof(Double))
             {
-                return (T)(object)new Double(integer.Int32);
+                return (T)(object)new Double((double)integer.UnsignedValue);
             }
 
             return default(T);
         }
 
-        private object ParseWorker(string input)
+        private object ParseWorker(string input, ParseState state)
         {
             if (string.IsNullOrEmpty(input))
             {
@@ -116,6 +186,42 @@ namespace QuickInfo
 
             input = input.Trim();
 
+            if (state.Results.TryGetValue(input, out var storedResult))
+            {
+                return storedResult;
+            }
+
+            if (state.Depth >= MaxDepth)
+            {
+                return null;
+            }
+
+            bool outerHasRandomResult = state.HasRandomResult;
+            state.HasRandomResult = false;
+            state.Depth++;
+
+            object parsed;
+            try
+            {
+                parsed = ParseCore(input);
+            }
+            finally
+            {
+                state.Depth--;
+            }
+
+            if (!state.HasRandomResult)
+            {
+                state.Results[input] = parsed;
+            }
+
+            state.HasRandomResult |= outerHasRandomResult;
+
+            return parsed;
+        }
+
+        private object ParseCore(string input)
+        {
             var list = new List<object>();
 
             foreach (var parser in structureParsers)

@@ -1,3 +1,5 @@
+using System;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using static QuickInfo.NodeFactory;
@@ -26,9 +28,14 @@ namespace QuickInfo
                 return ToRoman(int32);
             }
 
-            if (query.OriginalInput.Length > 0 && query.OriginalInput.Length < 17 && query.OriginalInput.All(c => digits.Contains(c)))
+            var input = query.OriginalInputTrim;
+            if (input.Length > 0 && input.Length < 17 && input.All(c => digits.Contains(c)))
             {
-                return ParseRoman(query.OriginalInput).ToString();
+                int value = ParseRoman(input);
+                if (value > 0)
+                {
+                    return value.ToString(CultureInfo.InvariantCulture);
+                }
             }
 
             return null;
@@ -69,6 +76,9 @@ namespace QuickInfo
             return sb.ToString();
         }
 
+        /// <summary>
+        /// Returns the value of a Roman numeral, or 0 if the text is not a Roman numeral.
+        /// </summary>
         private int ParseRoman(string roman)
         {
             if (string.IsNullOrEmpty(roman))
@@ -80,11 +90,17 @@ namespace QuickInfo
 
             foreach (var tuple in romanNumerals)
             {
-                while (roman.StartsWith(tuple.roman))
+                while (roman.StartsWith(tuple.roman, StringComparison.Ordinal))
                 {
                     value += tuple.arabic;
                     roman = roman.Substring(tuple.roman.Length);
                 }
+            }
+
+            // Letters are left when a smaller numeral is followed by a larger one, as in "IM" or "CIVIL".
+            if (roman.Length > 0)
+            {
+                return 0;
             }
 
             return value;

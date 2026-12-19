@@ -13,7 +13,7 @@ namespace QuickInfo
         {
             if (query.IsHelp)
             {
-                return HelpTable(("2520", "Factor integers (< 10,000,000)"));
+                return HelpTable(("2520", "Factor integers (< 100,000,000)"));
             }
 
             var integer = query.TryGetStructure<Integer>();
@@ -35,7 +35,8 @@ namespace QuickInfo
                 number = -number;
             }
 
-            if (number < 4 || number > Max)
+            // 2 and 3 are prime numbers; 1 is neither prime nor composite.
+            if (number < 2 || number > Max)
             {
                 return null;
             }

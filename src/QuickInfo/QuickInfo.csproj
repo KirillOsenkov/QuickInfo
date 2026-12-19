@@ -10,7 +10,6 @@
     <PackageReference Include="Ecoji" Version="1.2.1" />
     <PackageReference Include="GuiLabs.MathParser" Version="1.0.9" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-    <PackageReference Include="UnicodeInformation" Version="2.7.1" />
     <PackageReference Include="ThisAssembly.AssemblyInfo" Version="2.1.5" />
     <PackageReference Include="GitInfo" Version="3.6.1" />
     <PackageReference Include="jieba.NET" Version="0.42.2" GeneratePathProperty="True" />
@@ -22,6 +21,13 @@
   <ItemGroup>
     <None Include="$(PkgJieba_Net)\Resources\*" CopyToOutputDirectory="PreserveNewest" Link="Resources\%(Filename)%(Extension)" />
     <None Include="Resources\cedict_ts.u8" CopyToOutputDirectory="PreserveNewest" Link="Resources\cedict_ts.u8" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Unicode Character Database files, read by UnicodeDatabase.cs. To update Unicode, replace these three files. -->
+    <EmbeddedResource Include="Resources\Unicode\Blocks.txt" LogicalName="QuickInfo.Unicode.Blocks.txt" />
+    <EmbeddedResource Include="Resources\Unicode\DerivedGeneralCategory.txt" LogicalName="QuickInfo.Unicode.DerivedGeneralCategory.txt" />
+    <EmbeddedResource Include="Resources\Unicode\DerivedName.txt" LogicalName="QuickInfo.Unicode.DerivedName.txt" />
   </ItemGroup>
 
   <PropertyGroup>

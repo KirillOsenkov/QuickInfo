@@ -7,6 +7,9 @@ namespace Info
     {
         static void Main(string[] args)
         {
+            // Without this, emoji and CJK characters are written as "?" on a console with a legacy code page.
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+
             var commandLine = string.Join(" ", args);
             var engine = new Engine
             (

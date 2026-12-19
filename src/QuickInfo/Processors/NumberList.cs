@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using static QuickInfo.NodeFactory;
 
@@ -33,34 +34,67 @@ namespace QuickInfo
         {
             var list = numbersList.Select(l => l.Value).ToList();
 
+            var integerList = originalList.GetStructuresOfType<Integer>();
+            bool allIntegers = integerList.Count == originalList.Count;
+
+            // The digits of each number read as hex, or null if one of them is not a hex number that fits in an int.
+            List<int> hexValues = null;
+            if (allIntegers)
+            {
+                hexValues = new List<int>();
+                foreach (var integer in integerList)
+                {
+                    if (!integer.TryForceHexadecimalValue(out int hexValue))
+                    {
+                        hexValues = null;
+                        break;
+                    }
+
+                    hexValues.Add(hexValue);
+                }
+            }
+
+            // "F0 9F 8D 92" is a list of hex numbers, although "92" alone is read as a decimal number.
+            // "1e3" alone is a number in scientific notation and does not make the list a hex list.
+            bool isHexList = hexValues != null && originalList.Parts.Any(part =>
+                !StructureParser.IsReadAs<Double>(part) &&
+                StructureParser.TryGetStructure<Integer>(part) is Integer integer &&
+                integer.Kind == IntegerKind.Hexadecimal);
+            if (isHexList)
+            {
+                list = hexValues.Select(v => (double)v).ToList();
+            }
+
             var pairs = new List<(string, string)>
             {
-                ("Sum:", list.Sum().ToString()),
-                ("Product:", list.Aggregate(1.0, (n, m) => n * m).ToString()),
-                ("Average:", list.Average().ToString()),
-                ("Min:", list.Min().ToString()),
-                ("Max:", list.Max().ToString()),
-                ("Count:", list.Count().ToString()),
-                ("Sorted:", string.Join(", ", list.OrderBy(s => s)))
+                ("Sum:", Format(list.Sum())),
+                ("Product:", Format(list.Aggregate(1.0, (n, m) => n * m))),
+                ("Average:", Format(list.Average())),
+                ("Min:", Format(list.Min())),
+                ("Max:", Format(list.Max())),
+                ("Count:", list.Count.ToString(CultureInfo.InvariantCulture)),
+                ("Sorted:", string.Join(", ", list.OrderBy(s => s).Select(Format)))
             };
 
-            var integerList = originalList.GetStructuresOfType<Integer>();
-            if (integerList != null && integerList.Count == originalList.Count)
+            if (allIntegers)
             {
-                pairs.Add(("Hex to decimal:", string.Join(", ", integerList.Select(l => l.ForceHexadecimalValue().ToString()))));
+                if (hexValues != null)
+                {
+                    pairs.Add(("Hex to decimal:", string.Join(", ", hexValues.Select(v => v.ToString(CultureInfo.InvariantCulture)))));
+                }
 
                 if (integerList.All(i => i.Kind == IntegerKind.Decimal))
                 {
                     IEnumerable<string> hexList = null;
                     string separator = ", ";
-                    if (integerList.All(i => i.Int32 >= 0 && i.Int32 < 256))
+                    if (integerList.All(i => i.Value >= 0 && i.Value < 256))
                     {
-                        hexList = integerList.Select(l => l.Int32.ToHex().PadLeft(2, '0'));
+                        hexList = integerList.Select(l => l.Value.ToHex().PadLeft(2, '0'));
                         separator = " ";
                     }
                     else
                     {
-                        hexList = integerList.Select(l => l.Int32.ToHex());
+                        hexList = integerList.Select(l => l.Value.ToHex());
                     }
 
                     pairs.Add(("Decimal to hex:", string.Join(separator, hexList)));
@@ -68,6 +102,11 @@ namespace QuickInfo
             }
 
             return NameValueTable(null, right => right.Style = NodeStyles.Fixed, pairs.ToArray());
+        }
+
+        private static string Format(double value)
+        {
+            return value.ToString(CultureInfo.InvariantCulture);
         }
     }
 }

@@ -35,14 +35,15 @@ namespace QuickInfo
                 return null;
             }
 
-            LeftString = query.Substring(0, index);
-            RightString = query.Substring(index + OperatorText.Length, query.Length - index - OperatorText.Length);
-            var left = StructureParser.Parse(LeftString);
-            var right = StructureParser.Parse(RightString);
+            // Locals and not the fields of this instance: one parser instance is used by all threads.
+            var leftString = query.Substring(0, index);
+            var rightString = query.Substring(index + OperatorText.Length, query.Length - index - OperatorText.Length);
+            var left = StructureParser.Parse(leftString);
+            var right = StructureParser.Parse(rightString);
 
             if (left != null && right != null)
             {
-                return new InfixOperator(LeftString, left, OperatorText, RightString, right);
+                return new InfixOperator(leftString, left, OperatorText, rightString, right);
             }
 
             return null;

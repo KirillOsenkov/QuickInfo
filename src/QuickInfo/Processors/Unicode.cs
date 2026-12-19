@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
-using System.Unicode;
 using static QuickInfo.NodeFactory;
 using static System.StringComparison;
 
@@ -15,7 +14,7 @@ namespace QuickInfo
 
         private Dictionary<int, string> descriptions = new Dictionary<int, string>();
         private (string, int)[] index;
-        private UnicodeBlock[] blocks;
+        private IReadOnlyList<UnicodeBlock> blocks;
 
         public Unicode()
         {
@@ -50,6 +49,12 @@ namespace QuickInfo
             if (input.Length == 2 && char.IsHighSurrogate(input[0]) && char.IsLowSurrogate(input[1]))
             {
                 return GetResult(char.ConvertToUtf32(input[0], input[1]), useCard: false);
+            }
+
+            // Every block name starts with the empty text, so an empty query is the name of no block.
+            if (string.IsNullOrWhiteSpace(input))
+            {
+                return null;
             }
 
             if (string.Equals(input, "Unicode", StringComparison.OrdinalIgnoreCase))
@@ -147,7 +152,7 @@ namespace QuickInfo
 
         private object ListBlock(UnicodeBlock block)
         {
-            var characters = HorizontalList(block.CodePointRange.Select(i => GetResult(i)).ToArray());
+            var characters = HorizontalList(block.CodePoints.Select(i => GetResult(i)).ToArray());
             return characters;
         }
 
@@ -191,22 +196,17 @@ namespace QuickInfo
 
         private void BuildUnicodeList()
         {
-            blocks = UnicodeInfo.GetBlocks();
+            blocks = UnicodeDatabase.Blocks;
 
             foreach (var block in blocks)
             {
-                foreach (var codepoint in block.CodePointRange)
+                foreach (var codepoint in block.CodePoints)
                 {
-                    if (char.IsSurrogate((char)codepoint))
+                    // Surrogate, private use and unassigned code points have no name.
+                    var name = UnicodeDatabase.GetName(codepoint);
+                    if (name != null)
                     {
-                        continue;
-                    }
-
-                    var charInfo = UnicodeInfo.GetCharInfo(codepoint);
-                    var displayText = charInfo.Name;
-                    if (displayText != null)
-                    {
-                        descriptions[codepoint] = displayText;
+                        descriptions[codepoint] = name;
                     }
                 }
             }
@@ -247,11 +247,11 @@ namespace QuickInfo
 
         private object GetResult(int value, bool useCard = true)
         {
-            char ch = (char)value;
-
             var result = new List<object>();
 
-            bool isSurrogate = char.IsSurrogate(ch);
+            // Compare the code point itself. A cast to char keeps only the low 16 bits,
+            // and for U+1D800 these are the surrogate D800.
+            bool isSurrogate = value >= 0xD800 && value <= 0xDFFF;
             string text = null;
             if (!isSurrogate)
             {
@@ -266,15 +266,13 @@ namespace QuickInfo
                 result.Add(Answer(description));
             }
 
-            var info = UnicodeInfo.GetCharInfo(value);
-
-            var blockLink = info.Block;
-            var category = info.Category;
+            var block = UnicodeDatabase.GetBlock(value);
+            var category = UnicodeDatabase.GetCategory(value);
             var pairs = new List<(string, string)>
             {
                 ("Code point:", $"{value} (U+{value:X4})"),
                 ("Category:", $"{category} ({category.GetShortName()})"),
-                ("Block:", blockLink),
+                ("Block:", block.Name ?? UnicodeDatabase.NoBlock),
                 ("Escape:", GetEscapeString(value))
             };
 
@@ -286,9 +284,9 @@ namespace QuickInfo
             result.Add(NameValueTable(null, right =>
             {
                 right.Style = NodeStyles.Fixed;
-                if (right.Text == blockLink)
+                if (block.Name != null && right.Text == block.Name)
                 {
-                    right.SearchLink = blockLink;
+                    right.SearchLink = block.Name;
                 }
             }, entries: pairs.ToArray()));
 
@@ -308,9 +306,12 @@ namespace QuickInfo
         private static string GetCodePointText(int value)
         {
             var text = char.ConvertFromUtf32(value);
-            if (char.GetUnicodeCategory(text, 0) is
+            // The category is read from UnicodeDatabase and not from char.GetUnicodeCategory,
+            // because the runtime can have the data of an older Unicode version.
+            if (UnicodeDatabase.GetCategory(value) is
                     UnicodeCategory.NonSpacingMark or
-                    UnicodeCategory.SpacingCombiningMark)
+                    UnicodeCategory.SpacingCombiningMark or
+                    UnicodeCategory.EnclosingMark)
             {
                 const string DOTTED_CIRCLE = "\u25CC";
                 text = DOTTED_CIRCLE + text;
@@ -333,7 +334,7 @@ namespace QuickInfo
 
         private static string GetUtf8(string text)
         {
-            return string.Join(" ", Encoding.UTF8.GetBytes(text).Select(b => b.ToString("X")));
+            return string.Join(" ", Encoding.UTF8.GetBytes(text).Select(b => b.ToString("X2")));
         }
 
         private object GetResult(string text)

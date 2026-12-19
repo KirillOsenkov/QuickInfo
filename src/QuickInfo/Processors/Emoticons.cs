@@ -7,7 +7,7 @@ namespace QuickInfo
 {
     public sealed class Emoticons : IProcessor
     {
-        private readonly HashSet<string> triggers = new HashSet<string>
+        private readonly HashSet<string> triggers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "emoticons",
             "smile",
@@ -96,7 +96,7 @@ namespace QuickInfo
             ["dunno"] = @"¯\(°_o)/¯",
             ["ebola"] = @"ᴇʙᴏʟᴀ",
             ["ellipsis"] = @"…",
-            ["emdash"] = @"–",
+            ["emdash"] = @"—",
             ["emptystar"] = @"☆",
             ["emptytriangle"] = @"△",
             ["endure"] = @"(҂◡_◡) ᕤ",

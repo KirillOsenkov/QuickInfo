@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using static QuickInfo.HtmlFactory;
+using static QuickInfo.NodeFactory;
 
 namespace QuickInfo
 {
@@ -25,7 +25,7 @@ namespace QuickInfo
             {
                 if (triggers.Contains(query.OriginalInput.Trim()))
                 {
-                    return Table(Row("Your IP address:", webQuery.IpAddress));
+                    return NameValueTable(null, null, ("Your IP address:", webQuery.IpAddress));
                 }
             }
 

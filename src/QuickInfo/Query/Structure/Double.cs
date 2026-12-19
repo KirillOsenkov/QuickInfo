@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace QuickInfo
 {
     public class Double : IStructureParser
@@ -17,8 +19,9 @@ namespace QuickInfo
         {
             var trimmed = query.Trim();
 
+            // The decimal separator is ".", whatever the culture of the process is.
             double result = 0;
-            if (double.TryParse(trimmed, out result))
+            if (double.TryParse(trimmed, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out result))
             {
                 return new Double(result);
             }
@@ -28,7 +31,7 @@ namespace QuickInfo
 
         public override string ToString()
         {
-            return Value.ToString();
+            return Value.ToString(CultureInfo.InvariantCulture);
         }
     }
 }

@@ -409,16 +409,29 @@ namespace QuickInfo
 
         public AreaCodes()
         {
-            reverseLookup = new Dictionary<string, string>();
+            reverseLookup = new Dictionary<string, string>(System.StringComparer.OrdinalIgnoreCase);
 
             foreach (var kvp in areaCodes)
             {
-                reverseLookup[kvp.Value] = kvp.Key;
+                AddReverseLookup(kvp.Value, kvp.Key);
                 var parts = kvp.Value.Split(new[] { ", "}, System.StringSplitOptions.RemoveEmptyEntries);
                 if (parts.Length == 2)
                 {
-                    reverseLookup[parts[0]] = kvp.Key;
+                    AddReverseLookup(parts[0], kvp.Key);
                 }
+            }
+        }
+
+        // A city can have several area codes: Philadelphia has 215 and 267.
+        private void AddReverseLookup(string place, string areaCode)
+        {
+            if (reverseLookup.TryGetValue(place, out var existing))
+            {
+                reverseLookup[place] = existing + ", " + areaCode;
+            }
+            else
+            {
+                reverseLookup[place] = areaCode;
             }
         }
 
@@ -433,7 +446,7 @@ namespace QuickInfo
                 );
             }
 
-            string text = query.OriginalInput;
+            string text = query.OriginalInputTrim;
 
             if (areaCodes.TryGetValue(text, out string city))
             {

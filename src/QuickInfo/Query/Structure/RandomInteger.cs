@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace QuickInfo
@@ -18,13 +19,22 @@ namespace QuickInfo
             {
                 var numberGroup = !string.IsNullOrEmpty(match.Groups[1].Value) ? match.Groups[1].Value : match.Groups[2].Value;
                 int number;
-                if (!int.TryParse(numberGroup, out number))
+                if (!int.TryParse(numberGroup, NumberStyles.None, CultureInfo.InvariantCulture, out number))
                 {
                     return null;
                 }
-                else
+
+                if (number > 255)
                 {
-                    return number <= 255 ? new Integer(_rnd.Next(number + 1)) : null;
+                    return null;
+                }
+
+                StructureParser.MarkResultAsRandom();
+
+                // System.Random is not thread-safe, and this instance is used by all threads.
+                lock (_rnd)
+                {
+                    return new Integer(_rnd.Next(number + 1));
                 }
             }
 

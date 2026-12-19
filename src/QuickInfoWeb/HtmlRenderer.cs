@@ -37,7 +37,7 @@ namespace QuickInfo
                 case string s:
                     using (Tag("div", tagClass: "mainAnswerText", multilineContent: false))
                     {
-                        Write(WrapMainText(s, processorName));
+                        WriteHtml(WrapMainText(HtmlFactory.Escape(s), processorName));
                     }
 
                     break;
@@ -362,9 +362,17 @@ namespace QuickInfo
             return node.Text;
         }
 
+        /// <summary>
+        /// Writes the text of a result. The text is HTML-encoded, because a result can contain the text of the query.
+        /// </summary>
         public void Write(string text)
         {
-            writer.Write(text.Replace("\n", "<br/>"));
+            WriteHtml(HtmlFactory.Escape(text));
+        }
+
+        private void WriteHtml(string html)
+        {
+            writer.Write(html.Replace("\n", "<br/>"));
         }
 
         public void WriteLine(string text = null)

@@ -51,7 +51,7 @@ namespace QuickInfo
         {
             var parsed = StructureParser.Parse(query.Substring(start, length));
             var number = StructureParser.TryGetStructure<Double>(parsed);
-            if (number != null)
+            if (number != null && !StructureParser.IsReadAs<Double>(parsed))
             {
                 if (StructureParser.TryGetStructure<Integer>(parsed) is Integer i && i.Kind == IntegerKind.Hexadecimal)
                 {

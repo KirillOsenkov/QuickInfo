@@ -86,7 +86,7 @@ namespace QuickInfo
 
         private static readonly (string CallingCode, string displayName, string officialName, string regionName, string subregionName, string capital, string continent, string TLD, string languages, string currencyName, string currencyAlphabeticCode, string ISO3166Alpha3, string ISO3166Numeric, string ISO3166Alpha2, string geonameID)[] countryData =
         {
-("93","Afghanistan","Afghanistan","Asia","Southern Asia'","Kabul","AS",".af","fa-AF,ps,uz-AF,tk","Afghani","AFN","AFG","4","AF","1149361"),
+("93","Afghanistan","Afghanistan","Asia","Southern Asia","Kabul","AS",".af","fa-AF,ps,uz-AF,tk","Afghani","AFN","AFG","4","AF","1149361"),
 ("355","Albania","Albania","Europe","Southern Europe","Tirana","EU",".al","sq,el","Lek","ALL","ALB","8","AL","783754"),
 ("213","Algeria","Algeria","Africa","Northern Africa","Algiers","AF",".dz","ar-DZ","Algerian Dinar","DZD","DZA","12","DZ","2589581"),
 ("1-684","American Samoa","American Samoa","Oceania","Polynesia","Pago Pago","OC",".as","en-AS,sm,to","US Dollar","USD","ASM","16","AS","5880801"),

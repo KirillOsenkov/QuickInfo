@@ -65,7 +65,7 @@ namespace QuickInfo.Controllers
                     }
 
                     sb.AppendLine("<div class=\"answerBlock\">");
-                    sb.AppendLine(DivClass(singleQuery, "answerBlockHeader"));
+                    sb.AppendLine(DivClass(Escape(singleQuery), "answerBlockHeader"));
 
                     result = DivClass(result, "singleAnswerSection");
 

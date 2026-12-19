@@ -30,9 +30,23 @@ namespace QuickInfo
         private (string Name, string Description) LookUpInternal(Query query)
         {
             var structure = query.TryGetStructure<Integer>();
-            if (structure != null && structure.Value >= int.MinValue && structure.Value <= int.MaxValue && Lookup.ContainsKey(structure.Int32))
+            if (structure == null)
             {
-                return Lookup[structure.Int32];
+                return (null, null);
+            }
+
+            if (structure.TryGetInt32(out int code) && Lookup.TryGetValue(code, out var result))
+            {
+                return result;
+            }
+
+            // Hex text that starts with a digit 8 to F, such as "0xB7", is read as the negative
+            // two's complement value -73. Look up the unsigned value 183 as well.
+            if (structure.Kind == IntegerKind.Hexadecimal &&
+                structure.TryForceHexadecimalValue(out int unsignedCode) &&
+                Lookup.TryGetValue(unsignedCode, out result))
+            {
+                return result;
             }
 
             return (null, null);

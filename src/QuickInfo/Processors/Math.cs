@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using GuiLabs.MathParser;
 using static QuickInfo.NodeFactory;
 
@@ -30,7 +31,11 @@ namespace QuickInfo
 
         public static double Random()
         {
-            return random.NextDouble();
+            // System.Random is not thread-safe, and this instance is used by all threads.
+            lock (random)
+            {
+                return random.NextDouble();
+            }
         }
 
         public static double Rnd()
@@ -54,6 +59,22 @@ namespace QuickInfo
                     ("Random(50, 100)", "Random number [50; 100)"));
             }
 
+            // The math parser reads numbers with the culture of the thread. With the invariant
+            // culture "1.5" is one and a half, whatever the culture of the process is.
+            var previousCulture = CultureInfo.CurrentCulture;
+            CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+            try
+            {
+                return Evaluate(query);
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = previousCulture;
+            }
+        }
+
+        private static object Evaluate(Query query)
+        {
             var compiler = new Compiler();
             var result = compiler.CompileExpression(query.OriginalInput);
             if (result.IsSuccess)
@@ -68,13 +89,14 @@ namespace QuickInfo
                     return FixedParagraph(ex.ToString());
                 }
 
-                if (output.ToString() == query.OriginalInput.Trim())
+                var outputText = output.ToString(CultureInfo.InvariantCulture);
+                if (outputText == query.OriginalInputTrim)
                 {
                     // tautology
                     return null;
                 }
 
-                return FixedParagraph($"{output}");
+                return FixedParagraph(outputText);
             }
 
             return null;

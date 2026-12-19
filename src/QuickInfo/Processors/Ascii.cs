@@ -15,7 +15,7 @@ namespace QuickInfo
                     ("ascii", "ASCII table"));
             }
 
-            if (query.OriginalInput.Equals("ascii", StringComparison.OrdinalIgnoreCase))
+            if (query.OriginalInputTrim.Equals("ascii", StringComparison.OrdinalIgnoreCase))
             {
                 return AsciiTable();
             }

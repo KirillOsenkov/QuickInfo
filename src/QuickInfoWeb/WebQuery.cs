@@ -22,15 +22,19 @@ namespace QuickInfo
         // https://github.com/aspnet/IISIntegration/issues/17
         private string GetIPAddressTheUglyWay(HttpContext httpContext)
         {
-            var xForwardedForHeaderValue = httpContext.Request.Headers.GetCommaSeparatedValues("X-FORWARDED-FOR");
+            var xForwardedForHeaderValue = httpContext?.Request.Headers.GetCommaSeparatedValues("X-FORWARDED-FOR");
             if (xForwardedForHeaderValue != null && xForwardedForHeaderValue.Length > 0)
             {
-                IPAddress ipFromHeader;
-                var portSeparateLength = xForwardedForHeaderValue[0].LastIndexOf(':');
-                var ipAddr = xForwardedForHeaderValue[0].Substring(0, portSeparateLength);
-                if (IPAddress.TryParse(ipAddr, out ipFromHeader))
+                // The value is "1.2.3.4", "1.2.3.4:5678", "2001:db8::1" or "[2001:db8::1]:443".
+                var value = xForwardedForHeaderValue[0].Trim();
+                if (IPAddress.TryParse(value, out var ipFromHeader))
                 {
                     return ipFromHeader.ToString();
+                }
+
+                if (IPEndPoint.TryParse(value, out var endPoint))
+                {
+                    return endPoint.Address.ToString();
                 }
             }
 

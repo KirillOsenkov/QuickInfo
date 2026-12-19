@@ -1,25 +1,76 @@
 using System;
 using System.Linq;
-using System.Net;
 using System.Text;
 
 namespace QuickInfo
 {
     public class HtmlFactory
     {
+        /// <summary>
+        /// Encodes text for element content and for an attribute value in double quotes.
+        /// </summary>
         public static string Escape(string text)
         {
-            return WebUtility.HtmlEncode(text);
+            if (string.IsNullOrEmpty(text))
+            {
+                return text;
+            }
+
+            return text
+                .Replace("&", "&amp;")
+                .Replace("<", "&lt;")
+                .Replace(">", "&gt;")
+                .Replace("\"", "&quot;")
+                .Replace("'", "&#39;");
         }
 
+        /// <summary>
+        /// Encodes text for a JavaScript string literal.
+        /// </summary>
         public static string JsEscape(string text)
         {
-            return text.Replace("\\", "\\\\");
+            var sb = new StringBuilder(text.Length);
+            foreach (char c in text)
+            {
+                switch (c)
+                {
+                    case '\\':
+                        sb.Append("\\\\");
+                        break;
+                    case '"':
+                        sb.Append("\\\"");
+                        break;
+                    case '\'':
+                        sb.Append("\\'");
+                        break;
+                    case '\n':
+                        sb.Append("\\n");
+                        break;
+                    case '\r':
+                        sb.Append("\\r");
+                        break;
+                    case '\u2028':
+                        sb.Append("\\u2028");
+                        break;
+                    case '\u2029':
+                        sb.Append("\\u2029");
+                        break;
+                    default:
+                        sb.Append(c);
+                        break;
+                }
+            }
+
+            return sb.ToString();
         }
 
+        /// <summary>
+        /// Encodes text for the query of an address. The page decodes it with decodeURIComponent,
+        /// so a space is encoded as %20 and not as "+".
+        /// </summary>
         public static string UrlEncode(string text)
         {
-            return WebUtility.UrlEncode(text);
+            return Uri.EscapeDataString(text);
         }
 
         public static string EscapeAttributeValue(string text)
@@ -90,7 +141,7 @@ namespace QuickInfo
                 return attributeValue;
             }
 
-            return $" {attributeName}=\"{attributeValue}\"";
+            return $" {attributeName}=\"{EscapeAttributeValue(attributeValue)}\"";
         }
 
         public static string Tr(params string[] td)

@@ -14,11 +14,16 @@ namespace QuickInfo
 
             for (int i = 0; i < text.Length; i++)
             {
-                var codePoint = char.ConvertToUtf32(text, i);
-                codePoints.Add(codePoint);
-                if (char.IsHighSurrogate(text[i]))
+                if (char.IsSurrogatePair(text, i))
                 {
+                    codePoints.Add(char.ConvertToUtf32(text, i));
                     i += 1;
+                }
+                else
+                {
+                    // A BMP character, or a surrogate without its pair.
+                    // char.ConvertToUtf32 throws an exception for the latter.
+                    codePoints.Add(text[i]);
                 }
             }
 
@@ -73,9 +78,36 @@ namespace QuickInfo
             return i.ToString("X");
         }
 
+        /// <summary>
+        /// Returns the hex digits of a number. A negative number is written in two's complement
+        /// with 8 digits, or with 16 digits if it does not fit in 32 bits.
+        /// </summary>
         public static string ToHex(this BigInteger i)
         {
-            return i.ToString("X");
+            if (i < 0)
+            {
+                if (i >= int.MinValue)
+                {
+                    return ((int)i).ToString("X8");
+                }
+
+                if (i >= long.MinValue)
+                {
+                    return ((long)i).ToString("X16");
+                }
+
+                return i.ToString("X");
+            }
+
+            // BigInteger writes a positive number with a leading 0 if its first hex digit is 8 or above,
+            // because without it the digits are those of a negative number: 255 is written as "0FF".
+            var hex = i.ToString("X");
+            if (hex.Length > 1 && hex[0] == '0')
+            {
+                hex = hex.Substring(1);
+            }
+
+            return hex;
         }
 
         public static bool TryParseHex(this string s, out int result)

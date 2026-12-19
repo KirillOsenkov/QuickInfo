@@ -11,10 +11,10 @@ namespace QuickInfo
 
         public Query(string input)
         {
-            OriginalInput = input;
+            OriginalInput = input ?? "";
             OriginalInputTrim = OriginalInput.Trim();
-            IsHelp = input == "?" || string.Equals(input, "help", StringComparison.OrdinalIgnoreCase);
-            Structure = StructureParser.Parse(input);
+            IsHelp = OriginalInputTrim == "?" || string.Equals(OriginalInputTrim, "help", StringComparison.OrdinalIgnoreCase);
+            Structure = StructureParser.Parse(OriginalInput);
         }
 
         public T TryGetStructure<T>()

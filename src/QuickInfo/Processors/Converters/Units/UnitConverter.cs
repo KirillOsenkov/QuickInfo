@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using static QuickInfo.NodeFactory;
 
 namespace QuickInfo
@@ -187,26 +189,19 @@ namespace QuickInfo
 
             if (list.Count == 0)
             {
-                Conversion first = null;
-                Conversion second = null;
+                // no direct conversion, try 2-step chain: find a conversion from the unit
+                // and a conversion to the target unit that have a unit in common.
+                // A unit can have several conversions (fl.oz to liters and to ml),
+                // so every pair is examined.
+                var composite =
+                    (from first in Units.Conversions
+                     where first.From == unit
+                     from second in Units.Conversions
+                     where second.To == toUnit && first.To == second.From
+                     select new Conversion(first.From, second.To, v => second.Converter(first.Converter(v)))).FirstOrDefault();
 
-                // no direct conversion, try 2-step chain
-                foreach (var conversion in Units.Conversions)
+                if (composite != null)
                 {
-                    if (conversion.From == unit)
-                    {
-                        first = conversion;
-                    }
-
-                    if (conversion.To == toUnit)
-                    {
-                        second = conversion;
-                    }
-                }
-
-                if (first != null && second != null && first.To == second.From)
-                {
-                    var composite = new Conversion(first.From, second.To, v => second.Converter(first.Converter(v)));
                     list.Add(GetResult(value, composite));
                 }
             }
@@ -248,7 +243,8 @@ namespace QuickInfo
 
         private object GetResult(double value, Conversion conversion)
         {
-            return FixedParagraph($"{value} {conversion.From.ToString()} = {conversion.Converter(value).ToString(conversion.Format)} {conversion.To.ToString()}");
+            var culture = CultureInfo.InvariantCulture;
+            return FixedParagraph($"{value.ToString(culture)} {conversion.From.ToString()} = {conversion.Converter(value).ToString(conversion.Format, culture)} {conversion.To.ToString()}");
         }
     }
 }

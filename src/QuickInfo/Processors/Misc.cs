@@ -18,7 +18,7 @@ namespace QuickInfo
                 return HelpTable(("about", "Displays information about the app"));
             }
 
-            if (triggerStrings.Contains(query.OriginalInput))
+            if (triggerStrings.Contains(query.OriginalInputTrim))
             {
                 return new[]
                 {

@@ -28,7 +28,9 @@ public class Chinese : IProcessor
                         return dictionary;
                     }
 
-                    dictionary = new Dictionary<string, CedictEntry>();
+                    // The field is assigned after the dictionary is filled: another thread
+                    // reads the field without the lock and must not get a dictionary that is being written.
+                    var entries = new Dictionary<string, CedictEntry>();
 
                     using var parser = new CedictParser(
                         Path.Combine(
@@ -40,14 +42,16 @@ public class Chinese : IProcessor
                     {
                         if (entry.Simplified != null)
                         {
-                            dictionary[entry.Simplified] = entry;
+                            entries[entry.Simplified] = entry;
                         }
 
                         if (entry.Traditional != null && entry.Traditional != entry.Simplified)
                         {
-                            dictionary[entry.Traditional] = entry;
+                            entries[entry.Traditional] = entry;
                         }
                     }
+
+                    dictionary = entries;
                 }
             }
 
@@ -74,10 +78,22 @@ public class Chinese : IProcessor
         text = text.Replace("，", "");
         text = text.Replace("。", "");
 
+        if (text.Length == 0)
+        {
+            return null;
+        }
+
         for (int i = 0; i < text.Length; i++)
         {
-            char ch = text[i];
-            if (!IsChinese(ch))
+            // An ideograph outside the Basic Multilingual Plane is two chars, a surrogate pair.
+            int codePoint = text[i];
+            if (char.IsSurrogatePair(text, i))
+            {
+                codePoint = char.ConvertToUtf32(text, i);
+                i++;
+            }
+
+            if (!IsChinese(codePoint))
             {
                 return null;
             }
@@ -141,9 +157,33 @@ public class Chinese : IProcessor
         }
 
         var words = Segmenter.Cut(text).ToArray();
+        words = JoinSurrogatePairs(words).ToArray();
         words = SplitFurther(words).ToArray();
         words = RecombineIntoLongerWords(words).ToArray();
         return words;
+    }
+
+    /// <summary>
+    /// The segmenter returns the two chars of an ideograph outside the Basic Multilingual Plane
+    /// as two words. This joins them into one word again.
+    /// </summary>
+    private static IEnumerable<string> JoinSurrogatePairs(IReadOnlyList<string> words)
+    {
+        for (int i = 0; i < words.Count; i++)
+        {
+            var word = words[i];
+            while (word.Length > 0 &&
+                char.IsHighSurrogate(word[word.Length - 1]) &&
+                i + 1 < words.Count &&
+                words[i + 1].Length > 0 &&
+                char.IsLowSurrogate(words[i + 1][0]))
+            {
+                word += words[i + 1];
+                i++;
+            }
+
+            yield return word;
+        }
     }
 
     private IEnumerable<string> SplitFurther(IReadOnlyList<string> words)
@@ -193,8 +233,11 @@ public class Chinese : IProcessor
 
     public static bool IsChinese(char c)
     {
-        int code = c;
+        return IsChinese((int)c);
+    }
 
+    public static bool IsChinese(int code)
+    {
         // CJK Unified Ideographs (Common Chinese characters)
         if (code >= 0x4E00 && code <= 0x9FFF)
         {
@@ -207,8 +250,14 @@ public class Chinese : IProcessor
             return true;
         }
 
-        // CJK Unified Ideographs Extension B - F (less common, surrogate pairs needed)
-        if (code >= 0x20000 && code <= 0x2EBEF)
+        // CJK Unified Ideographs Extension B - F and I (less common, surrogate pairs needed)
+        if (code >= 0x20000 && code <= 0x2EE5F)
+        {
+            return true;
+        }
+
+        // CJK Unified Ideographs Extension G, H and J
+        if (code >= 0x30000 && code <= 0x3347F)
         {
             return true;
         }

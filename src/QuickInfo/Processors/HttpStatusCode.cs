@@ -83,7 +83,7 @@ namespace QuickInfo
                     ("http", "All http status codes"));
             }
 
-            if (query.OriginalInput.Equals("http", StringComparison.InvariantCultureIgnoreCase))
+            if (query.OriginalInputTrim.Equals("http", StringComparison.OrdinalIgnoreCase))
             {
                 return RenderAll();
             }
@@ -92,9 +92,9 @@ namespace QuickInfo
             if (structure != null &&
                 structure.Value >= 100 &&
                 structure.Value <= 511 &&
-                httpStatusCodes.ContainsKey(structure.Int32))
+                httpStatusCodes.TryGetValue(structure.Int32, out var description))
             {
-                return Answer($"http code {structure.Int32}: {httpStatusCodes[structure.Int32]}");
+                return Answer($"http code {structure.Int32}: {description}");
             }
 
             return null;

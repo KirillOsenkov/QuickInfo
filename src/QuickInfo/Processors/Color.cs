@@ -82,13 +82,12 @@ namespace QuickInfo
                 (hashPrefix.PrefixString == "#" || hashPrefix.PrefixString == "0x"))
             {
                 var remainderString = hashPrefix.RemainderString;
-                if (remainderString.Length == 3 || remainderString.Length == 6 || remainderString.Length == 8)
+                // Every character has to be a hex digit: "# FF", "#-12" and "#0x1" are read
+                // as integers too, and their characters are not all digits.
+                if ((remainderString.Length == 3 || remainderString.Length == 6 || remainderString.Length == 8) &&
+                    remainderString.All(c => c.IsHexOrDecimalChar()))
                 {
-                    var integer = StructureParser.TryGetStructure<Integer>(hashPrefix.Remainder);
-                    if (integer != null)
-                    {
-                        return GetResultFromHexString(remainderString);
-                    }
+                    return GetResultFromHexString(remainderString);
                 }
             }
 

@@ -21,7 +21,7 @@ namespace QuickInfo
                 return HelpTable(("guid", "Random Guid"));
             }
 
-            if (triggerStrings.Contains(query.OriginalInput))
+            if (triggerStrings.Contains(query.OriginalInputTrim))
             {
                 var guid = Guid.NewGuid();
                 return new[]
